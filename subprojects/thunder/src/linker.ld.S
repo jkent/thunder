@@ -1,0 +1,78 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
+ * SPDX-License-Identifier: MIT
+ */
+
+STACK_SIZE = 64K;
+
+ENTRY(_start)
+
+MEMORY
+{
+    ram (rwx) : ORIGIN = 0, LENGTH = 1M
+}
+
+PHDRS {
+    text PT_LOAD;
+    data PT_LOAD;
+    tls PT_TLS;
+}
+
+SECTIONS
+{
+    .text : {
+        __binary_start = .;
+        KEEP(*(.vectors))
+        KEEP(*/entry.S.o(.text .text.* .rodata .rodata.*))
+        *(.text .text.*)
+    } >ram AT>ram :text
+
+    .rodata : {
+        *(.rodata .rodata.*)
+        . = ALIGN(4);
+        __init_array_start = .;
+        KEEP (*(SORT_BY_INIT_PRIORITY(.init_array.*) SORT_BY_INIT_PRIORITY(.ctors.*)))
+        KEEP (*(.init_array .ctors))
+        __init_array_end = .;
+    } >ram AT>ram :text
+
+    .data : {
+        *(.data .data.*)
+    } >ram AT>ram :data
+
+    .tdata : {
+        __tls_first = .;
+        __tdata_start = .;
+        __tdata_source = .;
+        *(.tdata .tdata.*)
+        . = ALIGN(8);
+        __tdata_end = .;
+        __binary_end = .;
+    } >ram AT>ram :data :tls
+
+    .tbss (NOLOAD) : {
+        . = ALIGN(8);
+        __bss_start = .;
+        __tbss_start = .;
+        *(.tbss .tbss.*)
+        *(.tcommon)
+        . = ALIGN(8);
+        __tbss_end = .;
+    } >ram AT>ram :data :tls
+
+    .bss (NOLOAD) : {
+        *(.bss .bss.*)
+        *(COMMON)
+        . = ALIGN(8);
+        __bss_end = .;
+    } >ram AT>ram :data
+
+    .stack (NOLOAD) : {
+        . = ALIGN(8);
+        . += STACK_SIZE;
+        __stack = .;
+    } >ram AT>ram :data
+
+    __heap_start = __stack;
+    __heap_end = ORIGIN(ram) + LENGTH(ram);
+}

@@ -1,0 +1,61 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
+ * SPDX-License-Identifier: MIT
+ */
+
+#pragma once
+
+#define IRQ_BASE (0xC0000800)
+
+#define IRQ_REG(x) (x)
+
+#define IRQ_MODEL                       IRQ_REG(0x08)
+#define IRQ_MODEH                       IRQ_REG(0x0C)
+#define IRQ_MASKL                       IRQ_REG(0x10)
+#define IRQ_MASKH                       IRQ_REG(0x14)
+#define IRQ_PRIORDER                    IRQ_REG(0x18)
+#define IRQ_PENDL                       IRQ_REG(0x20)
+#define IRQ_PENDH                       IRQ_REG(0x24)
+
+#define IRQN_PDISPLAY                   (0)
+#define IRQN_SDISPLAY                   (1)
+#define IRQN_DMA                        (3)
+#define IRQN_TIMER0                     (4)
+#define IRQN_CLKPWR                     (5)
+#define IRQN_UART0                      (10)
+#define IRQN_TIMER1                     (11)
+#define IRQN_SSPSPI0                    (12)
+#define IRQN_GPIO                       (13)
+#define IRQN_SDI0                       (14)
+#define IRQN_TIMER2                     (15)
+#define IRQN_UDC                        (20)
+#define IRQN_TIMER3                     (21)
+#define IRQN_AUDIO                      (24)
+#define IRQN_ADC                        (25)
+#define IRQN_MCUS                       (26)
+#define IRQN_GRP3D                      (27)
+#define IRQN_UHC                        (28)
+#define IRQN_RTC                        (31)
+#define IRQN_I2C0                       (32)
+#define IRQN_I2C1                       (33)
+#define IRQN_UART1                      (34)
+#define IRQN_UART2                      (35)
+#define IRQN_UART3                      (36)
+#define IRQN_SSPSPI1                    (39)
+#define IRQN_SSPSPI2                    (40)
+#define IRQN_CSC                        (41)
+#define IRQN_SDI1                       (42)
+#define IRQN_TIMER4                     (43)
+
+#define IRQ_ARBSEL11(n)                 (((n) & 7) << 22)
+#define IRQ_ARBSEL10(n)                 (((n) & 3) << 20)
+#define IRQ_ARBSEL9(n)                  (((n) & 3) << 18)
+#define IRQ_ARBSEL8(n)                  (((n) & 3) << 16)
+#define IRQ_ARBSEL7(n)                  (((n) & 3) << 14)
+#define IRQ_ARBSEL6(n)                  (((n) & 3) << 12)
+#define IRQ_ARBSEL5(n)                  (((n) & 3) << 10)
+#define IRQ_ARBSEL4(n)                  (((n) & 3) << 8)
+#define IRQ_ARBSEL3(n)                  (((n) & 3) << 6)
+#define IRQ_ARBSEL2(n)                  (((n) & 3) << 4)
+#define IRQ_ARBSEL1(n)                  (((n) & 3) << 2)
+#define IRQ_ARBSEL0(n)                  (((n) & 3) << 0)

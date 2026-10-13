@@ -1,0 +1,3 @@
+[submodule "subprojects/picolibc"]
+	path = subprojects/picolibc
+	url = git@github.com:jkent/picolibc
