@@ -71,7 +71,7 @@ void udc_set_self_powered(bool self_powered);
 void udc_set_remote_wakeup(bool remote_wakeup);
 
 /* ep operations */
-void udc_ep0_xfer(void *buf, size_t length);
+void udc_ep0_xfer(void *buf, size_t length, void *user);
 void udc_ep_stall(int ep, bool stall);
 void udc_ep_halt(int ep, bool halt);
 bool udc_ep_is_halted(int ep);

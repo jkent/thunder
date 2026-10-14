@@ -54,7 +54,7 @@ static bool ch9_std_get_status(const struct usb_setup_packet *setup)
     return false;
 
 done:
-    udc_ep0_xfer(&status, sizeof(status));
+    udc_ep0_xfer(&status, sizeof(status), NULL);
     return true;
 }
 
@@ -217,7 +217,7 @@ static bool ch9_std_get_descriptor(const struct usb_setup_packet *setup)
         len = desc->bLength;
     }
     len = MIN(len, setup->wLength);
-    udc_ep0_xfer(desc, len);
+    udc_ep0_xfer(desc, len, NULL);
     return true;
 }
 
@@ -231,7 +231,7 @@ static bool ch9_std_get_configuration(const struct usb_setup_packet *setup)
         return false;
     }
 
-    udc_ep0_xfer(&udc.configuration, 1);
+    udc_ep0_xfer(&udc.configuration, 1, NULL);
     return true;
 }
 
@@ -281,7 +281,7 @@ static bool ch9_std_get_interface(const struct usb_setup_packet *setup)
         return false;
     }
 
-    udc_ep0_xfer(&alt_setting, 1);
+    udc_ep0_xfer(&alt_setting, 1, NULL);
     return true;
 }
 
