@@ -8,8 +8,6 @@ project('uart_tool', 'c',
     ],
 )
 
-
-
 cc = meson.get_compiler('c')
 objcopy = find_program('objcopy')
 objdump = find_program('objdump')
@@ -33,7 +31,6 @@ elf = executable(meson.project_name()+'.elf',
         'src'/'exception.c',
         'src'/'exception.S',
         'src'/'init.c',
-        'src'/'atags.c',
         'src'/'main.c',
         'src'/'comm.c',
     ],

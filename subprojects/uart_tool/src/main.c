@@ -16,7 +16,7 @@
 #include "kernel.h"
 #include "lib/crc32.h"
 
-#include "atags.h"
+#include "../../libpollux/include/lib/atags.h"
 #include "comm.h"
 
 

@@ -33,6 +33,7 @@ libpollux = static_library('pollux',
     'src'/'driver'/'uart_fifo.c',
     'src'/'driver'/'udc.c',
 
+    'src'/'lib'/'atags.c',
     'src'/'lib'/'bch.c',
     'src'/'lib'/'btn.c',
     'src'/'lib'/'con.c',
