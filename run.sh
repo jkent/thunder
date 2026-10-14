@@ -21,4 +21,16 @@ if [ ! -e buildDir/subprojects/$app/$app.bin ]; then
     exit 1
 fi
 
-./uart_tool.py -b 1500000 -l 0 buildDir/subprojects/$app/$app.bin -x 0 -t -w
+if [ ! -d venv ]; then
+    python -m venv venv
+fi
+. ./venv/bin/activate
+
+if lsusb -d 0403:7BAD > /dev/null; then
+    pip install libusb1
+    #./udc_tool.py -l 0 buildDir/subprojects/$app/$app.bin -x 0
+    ./udc_tool.py buildDir/subprojects/$app/$app.bin
+else
+    pip install pyserial
+    ./uart_tool.py -b 1500000 -l 0 buildDir/subprojects/$app/$app.bin -x 0 -t -w
+fi

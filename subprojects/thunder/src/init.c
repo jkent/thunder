@@ -36,7 +36,7 @@ void _init(void) // NOLINT
 
     uart0_fifo_init();
     uart0_fifo_register_stdio();
-    // udc_init();
+    udc_init();
 
     spi_init();
 }
