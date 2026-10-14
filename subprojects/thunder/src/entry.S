@@ -10,63 +10,136 @@
     .text
     .arm
 
-FUNC vectors, .vectors, 32
-    b       _start
-    b       _und_handler
-    b       _swi_handler
-    b       _pabort_handler
-    b       _dabort_handler
-    b       _start
-    b       _irq_handler
-    b       _fiq_handler
-END_FUNC vectors
+    .macro relocate
+1:      adr     r0, 1b                  /* runtime */
+        ldr     r1, =1b                 /* link */
+        sub     r2, r0, r1              /* link delta (runtime - link) */
+
+        /* Get original base */
+        ldr     r3, =__binary_start
+        add     r3, r3, r2
+        mov     r6, r3
+        ldr     r4, =__binary_end
+        add     r4, r4, r2
+
+        /* Get new base and calculate relocation */
+        mov     r5, #32                 /* get memory size in MiB */
+        sub     r5, r5, #1              /* subtract for working size */
+        lsl     r5, r5, #20             /* convert value to bytes */
+        sub     r6, r5, r6              /* relocation (new_base - original_base) */
+
+        /* Relocate */
+2:      cmp     r3, r4
+        bge     3f
+        ldmia   r3!, {r0, r1}
+        stmia   r5!, {r0, r1}
+        b       2b
+
+        /* Branch to relocation */
+3:      mcr     p15, 0, r0, c7, c10, 4  /* drain write buffer */
+        adr     r0, 4f
+        add     r0, r0, r6
+        bx      r0
+4:
+    .endm
+
+    .macro apply_fixups
+1:      adr     r0, 1b                  /* runtime */
+        ldr     r1, =1b                 /* link */
+        sub     r2, r0, r1              /* delta (runtime - link) */
+
+        /* Do nothing if delta is zero */
+        cmp     r2, #0
+        beq     3f
+
+        /* Get fixed up symbols */
+        ldr     r3, =__rel_dyn_start
+        add     r3, r3, r2
+        ldr     r4, =__rel_dyn_end
+        add     r4, r4, r2
+
+        /* Relocation loop */
+2:      cmp     r3, r4
+        bge     3f
+
+        ldr     r0, [r3], #4            /* r_offset */
+        ldr     r1, [r3], #4            /* r_info */
+        and     r1, r1, #0xff
+        cmp     r1, #0x17               /* R_ARM_RELATIVE */
+        bne     2b
+
+        /* *(r_offset + delta) += delta */
+        add     r5, r0, r2
+        ldr     r6, [r5]
+        add     r6, r6, r2
+        str     r6, [r5]
+        b       2b
+
+        /* Done */
+3:      mcr     p15, 0, r0, c7, c10, 4  /* drain write buffer */
+    .endm
+
+    .macro clear_bss
+        ldr     r0, =__bss_start
+        ldr     r1, =__bss_end
+        mov     r2, #0
+        mov     r3, #0
+1:      cmp     r0, r1
+        bge     2f
+        stmia   r0!, {r2, r3}
+        b       1b
+2:
+    .endm
+
+    .macro setup_stacks
+        msr     cpsr_c, #(MODE_IRQ | CPSR_I | CPSR_F)
+        ldr     sp, =__stack
+        msr     cpsr_c, #(MODE_FIQ | CPSR_I | CPSR_F)
+        ldr     sp, =__stack - 0x2000
+        msr     cpsr_c, #(MODE_ABT | CPSR_I | CPSR_F)
+        ldr     sp, =__stack - 0x4000
+        msr     cpsr_c, #(MODE_UND | CPSR_I | CPSR_F)
+        ldr     sp, =__stack - 0x6000
+        msr     cpsr_c, #(MODE_SVC | CPSR_I | CPSR_F)
+        ldr     sp, =__stack - 0x8000
+    .endm
+
+    .macro clear_faults
+        mov     r0, #0
+        mcr     p15, 0, r0, c5, c0, 0 // dfsr
+        mcr     p15, 0, r0, c5, c0, 1 // ifsr
+        mcr     p15, 0, r0, c6, c0, 0 // dfar
+    .endm
+
+    .macro call_constructors
+        ldr     r4, =__init_array_start
+        ldr     r5, =__init_array_end
+1:      cmp     r4, r5
+        bge     2f
+        ldr     r0, [r4], #4
+        blx     r0
+        b       1b
+2:
+    .endm
 
 FUNC _start
+    /* SVC mode with IRQ/FIQ disabled */
+    msr     cpsr_c, #(MODE_SVC | CPSR_I | CPSR_F)
+
     /* initaliaze sctlr */
     mov     r0, #0x00050000
     mcr     p15, 0, r0, c1, c0, 0 // sctlr
 
-    /* setup stacks */
-    msr     cpsr_c, #(MODE_IRQ | CPSR_I | CPSR_F)
-    ldr     sp, =__stack
-    msr     cpsr_c, #(MODE_FIQ | CPSR_I | CPSR_F)
-    ldr     sp, =__stack - 0x2000
-    msr     cpsr_c, #(MODE_ABT | CPSR_I | CPSR_F)
-    ldr     sp, =__stack - 0x4000
-    msr     cpsr_c, #(MODE_UND | CPSR_I | CPSR_F)
-    ldr     sp, =__stack - 0x6000
-    msr     cpsr_c, #(MODE_SVC | CPSR_I | CPSR_F)
-    ldr     sp, =__stack - 0x8000
-
-    /* zero .bss, requires 8-byte alignment */
-    ldr     r0, =__bss_start
-    ldr     r1, =__bss_end
-    mov     r2, #0
-    mov     r3, #0
-1:  cmp     r0, r1
-    bge     2f
-    stmia   r0!, {r2, r3}
-    b       1b
-2:
+    relocate
+    apply_fixups
+    clear_bss
+    clear_faults
+    setup_stacks
 
     ldr     r0, =icache_enable
     blx     r0
 
-    /* clear fault registers */
-    mov     r0, #0
-    mcr     p15, 0, r0, c5, c0, 0 // dfsr
-    mcr     p15, 0, r0, c5, c0, 1 // ifsr
-    mcr     p15, 0, r0, c6, c0, 0 // dfar
-
-    /* call constructors */
-    ldr     r4, =__init_array_start
-    ldr     r5, =__init_array_end
-1:  cmp     r4, r5
-    bge     2f
-    ldr     r0, [r4], #4
-    blx     r0
-    b       1b
-2:
+    call_constructors
 
     bl      _init
     mov     r0, #0

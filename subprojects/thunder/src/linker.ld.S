@@ -34,6 +34,20 @@ SECTIONS
         KEEP (*(SORT_BY_INIT_PRIORITY(.init_array.*) SORT_BY_INIT_PRIORITY(.ctors.*)))
         KEEP (*(.init_array .ctors))
         __init_array_end = .;
+        . = ALIGN(4);
+    } >ram AT>ram :text
+
+    .reloc : {
+        __rel_dyn_start = .;
+        *(.rel.dyn)
+        __rel_dyn_end = .;
+    } >ram AT>ram :text
+
+    __rel_dyn_start = ADDR(.rel.dyn);
+    __rel_dyn_end = __rel_dyn_start + SIZEOF(.rel.dyn);
+
+    .got : {
+        *(.got)
     } >ram AT>ram :text
 
     .data : {
@@ -73,6 +87,15 @@ SECTIONS
         __stack = .;
     } >ram AT>ram :data
 
-    __heap_start = __stack;
-    __heap_end = ORIGIN(ram) + LENGTH(ram);
+    .heap (NOLOAD) : {
+        __heap_start = .;
+        . = ORIGIN(ram) + LENGTH(ram) - 64K;
+        __heap_end = .;
+    } >ram AT>ram :data
+
+    .vectors (NOLOAD) : {
+        __vectors_start = .;
+        . += 64K;
+        __vectors_end = .;
+    } >ram AT>ram :data
 }

@@ -3,39 +3,78 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include "arm.h"
 #include "lib/asm.S"
 
     .arm
 
-FUNC _und_handler
-    .weak _und_handler
-    movs    pc, lr
+FUNC exception_setup
+    mrc     p15, 0, r0, c1, c0, 0 // sctlr
+    orr     r0, r0, #SCTLR_V
+    mcr     p15, 0, r0, c1, c0, 0 // sctlr
+
+1:  mrc     p15, 0, r15, c7, c10, 3 // clean dcache
+    bne     1b
+
+    mcr     p15, 0, r0, c7, c10, 4 // drain write buffer
+    mcr     p15, 0, r0, c7, c5, 0 // invalidate icache
+
+    msr     cpsr, #(MODE_FIQ | CPSR_I | CPSR_F)
+    ldr     sp, =__stack
+    msr     cpsr, #(MODE_IRQ | CPSR_I | CPSR_F)
+    ldr     sp, =__stack - 0x2000
+    msr     cpsr, #(MODE_ABT | CPSR_I | CPSR_F)
+    ldr     sp, =__stack - 0x4000
+    msr     cpsr, #(MODE_UND | CPSR_I | CPSR_F)
+    ldr     sp, =__stack - 0x6000
+    msr     cpsr, #(MODE_SVC | CPSR_I | CPSR_F)
+
+    bx      lr
+END_FUNC exception_setup
+
+WEAK_FUNC _und_handler
+    ldr     r0, =1f
+    bl      puts
+    b       .
+1:
+    .asciz "Undefined instruction"
 END_FUNC _und_handler
 
-FUNC _swi_handler
-    .weak _swi_handler
-    movs    pc, lr
+WEAK_FUNC _swi_handler
+    ldr     r0, =1f
+    bl      puts
+    b       .
+1:
+    .asciz "SWI"
 END_FUNC _swi_handler
 
-FUNC _pabort_handler
-    .weak _pabort_handler
-    subs    pc, lr, #4
+WEAK_FUNC _pabort_handler
+    ldr     r0, =1f
+    bl      puts
+    b       .
+1:
+    .asciz "Prefetch abort"
 END_FUNC _pabort_handler
 
-FUNC _dabort_handler
-    .weak _dabort_handler
-    subs    pc, lr, #8
+WEAK_FUNC _dabort_handler
+    ldr     r0, =1f
+    bl      puts
+    b       .
+1:
+    .asciz "Data abort"
 END_FUNC _dabort_handler
 
-FUNC _irq_handler
-    .weak _irq_handler
-    sub     lr, lr, #4
-    stmdb   sp!, {r0-r4, lr}
+WEAK_FUNC _irq_handler
+    push    {r0-r4, lr}
     bl      irq_dispatcher
-    ldmia   sp!, {r0-r4, pc}^
+    pop     {r0-r4, lr}
+    subs    pc, lr, #4
 END_FUNC _irq_handler
 
-FUNC _fiq_handler
-    .weak _fiq_handler
-    subs    pc, lr, #4
+WEAK_FUNC _fiq_handler
+    ldr     r0, =1f
+    bl      puts
+    b       .
+1:
+    .asciz "FIQ"
 END_FUNC _fiq_handler

@@ -14,6 +14,7 @@ dependencies += dependency('picolibc', fallback : ['picolibc', 'picolibc_dep'])
 dependencies += dependency('libkernel_api', fallback : ['libkernel_api', 'libkernel_api_dep'])
 
 libpollux = static_library('pollux',
+    'src'/'arm'/'exception.c',
     'src'/'arm'/'mmu.c',
 
     'src'/'driver'/'clock.c',

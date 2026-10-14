@@ -2,17 +2,10 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
+import asyncclick as click
 import asyncio
 import struct
 import usb1
-import sys
-
-
-VID = 0x0403
-PID = 0x7BAD
-
-EP_OUT = 0x01
-EP_IN  = 0x82
 
 class AsyncUSBDevice:
     def __init__(self, vendor_id, product_id):
@@ -95,31 +88,64 @@ class AsyncUSBDevice:
             self.handle.close()
         self.context.close()
 
-async def main():
-    dev = AsyncUSBDevice(VID, PID)
+class UdcTool:
+    def __init__(self):
+        self.dev = AsyncUSBDevice(0x0403, 0x7BAD)
 
+    async def memory_load(self, data, address=0x00000000):
+        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
+        await self.dev.ctrl_xfer(bmRequestType, 0x00, 0, 0,
+                                 struct.pack('<II', address, len(data)))
+        await self.dev.bulk_xfer(0x01, data)
+
+    async def memory_dump(self, length, address=0x00000000):
+        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
+        await self.dev.ctrl_xfer(bmRequestType, 0x01, 0, 0,
+                                 struct.pack('<II', address, length))
+        _, data = await self.dev.bulk_xfer(0x82, length)
+        return data
+
+    async def set_cmdline(self, cmdline):
+        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
+        await self.dev.ctrl_xfer(bmRequestType, 0x02, 0, 0, cmdline.encode())
+
+    async def jump(self, address=0x00000000):
+        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
+        await self.dev.ctrl_xfer(bmRequestType, 0x03, 0, 0,
+                                 struct.pack('<I', address))
+
+    async def close(self):
+        await self.dev.close()
+
+@click.command()
+@click.option('-l', '--load', nargs=2, type=(int, str), metavar='ADDRESS PATH')
+@click.option('-d', '--dump', nargs=3, type=(int, int, str), metavar='ADDRESS LENGTH PATH')
+@click.option('-c', '--cmdline', type=str, metavar='CMDLINE')
+@click.option('-x', '--execute', type=int, metavar='ADDRESS')
+async def main(load, dump, cmdline, execute):
+    udc_tool = UdcTool()
     try:
-        with open(sys.argv[1], 'rb') as f:
-            data = f.read()
+        if load is not None:
+            address, path = load
+            with open(path, 'rb') as f:
+                data = f.read()
+                await udc_tool.memory_load(data, address)
 
-        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
-        ctrl = struct.pack('<II', 0x00000000, len(data))
-        await dev.ctrl_xfer(bmRequestType, 0x00, 0, 0, ctrl)
+        if dump is not None:
+            address, length, path = dump
+            with open(path, 'wb') as f:
+                data = await udc_tool.memory_dump(length, address)
+                f.write(data)
 
-        await dev.bulk_xfer(EP_OUT, data)
+        if cmdline is not None:
+            await udc_tool.set_cmdline(cmdline)
 
-        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
-        ctrl = struct.pack('<II', 0x00000000, len(data))
-        await dev.ctrl_xfer(bmRequestType, 0x01, 0, 0, ctrl)
-
-        length, verify = await dev.bulk_xfer(EP_IN, len(data))
-
-        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
-        ctrl = struct.pack('<I', 0x00000000)
-        await dev.ctrl_xfer(bmRequestType, 0x03, 0, 0, ctrl)
+        if execute is not None:
+            address = execute
+            await udc_tool.jump(address)
 
     finally:
-        await dev.close()
+        await udc_tool.close()
 
 if __name__ == '__main__':
-    asyncio.run(main())
+    main()

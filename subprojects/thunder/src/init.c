@@ -19,21 +19,20 @@
 #include "driver/udc.h"
 
 
+extern void exception_init(void);
+
 void _init(void) // NOLINT
 {
+
     icache_enable();
     mmu_init();
     timer_init();
 
-    uart0_flush();
-    // const uint32_t baud_rate = uart0_get_baud_rate();
-    // dram_init();
-    // clock_init();
-    // uart0_set_baud_rate(baud_rate);
-
+    exception_init();
     irq_init();
     dma_init();
 
+    uart0_flush();
     uart0_fifo_init();
     uart0_fifo_register_stdio();
     udc_init();

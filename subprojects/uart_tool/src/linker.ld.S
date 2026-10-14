@@ -82,13 +82,13 @@ SECTIONS
         __heap_start = .;
         . = ORIGIN(ram) + LENGTH(ram) - 64K;
         __heap_end = .;
-    }
+    } >ram AT>ram :data
 
     .vectors (NOLOAD) : {
         __vectors_start = .;
         . += 64K;
         __vectors_end = .;
-    }
+    } >ram AT>ram :data
 }
 
 ASSERT(__init_end - __init_start <= 512, "init overflowed");

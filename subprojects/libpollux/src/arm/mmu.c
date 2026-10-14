@@ -24,21 +24,25 @@ static uint32_t alignas(16384) ttb[4096];
 
 void mmu_init(void)
 {
+    /* MCU-Y with shadow = 1 */
     for (int i = 0; i < 1024; i++) {
         ttb[i] = (i << 20) |
             TT_CWB | TT_DOMAIN(0) | TT_AP(3) | TT_SECT;
     }
 
+    /* MCU-S with shadow = 1 */
     for (int i = 2048; i < 3072; i++) {
         ttb[i] = (i << 20) |
             TT_NCNB | TT_DOMAIN(0) | TT_AP(3) | TT_SECT;
     }
 
+    /* Peripherals / I/O space */
     for (int i = 3072; i < 3584; i++) {
         ttb[i] = (i << 20) |
             TT_NCNB | TT_DOMAIN(0) | TT_AP(3) | TT_SECT;
     }
 
+    /* Map ourself to last 1 MiB so high vectors can be used */
     ttb[4095] = ((uintptr_t) __binary_start & 0xfff00000) |
         TT_NCNB | TT_DOMAIN(0) | TT_AP(3) | TT_SECT;
 

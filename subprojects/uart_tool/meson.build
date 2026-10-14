@@ -28,8 +28,6 @@ elf = executable(meson.project_name()+'.elf',
     sources : [
         'src'/'entry.S',
         'src'/'early.c',
-        'src'/'exception.c',
-        'src'/'exception.S',
         'src'/'init.c',
         'src'/'main.c',
         'src'/'comm.c',

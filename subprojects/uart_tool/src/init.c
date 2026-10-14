@@ -14,7 +14,6 @@
 
 
 extern void exception_init(void);
-extern void power_init(void);
 
 void _init(void) // NOLINT
 {

@@ -8,6 +8,8 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
+./build.sh $1 || exit 1
+
 builddir="buildDir.$1"
 binary="$builddir/subprojects/$1/$1.bin"
 if [ ! -f "$binary" ]; then
@@ -21,10 +23,9 @@ fi
 . ./venv/bin/activate
 
 if lsusb -d 0403:7BAD > /dev/null; then
-    pip install libusb1
-    #./udc_tool.py -l 0 "$binary" -x 0
-    ./udc_tool.py "$binary"
+    pip install asyncclick libusb1
+    ./thunder.py -l 0 "$binary" -x 0
 else
     pip install pyserial
-    ./uart_tool.py -b 1500000 -l 0x100000 "$binary" -x 0x100000 -t -w
+    ./uart_tool.py -b 1500000 -l 0 "$binary" -x 0 -t -w
 fi

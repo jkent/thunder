@@ -36,12 +36,12 @@ struct vectors {
     vector_fn_t fiq;
 };
 
-extern void _und_handler(); // NOLINT
-extern void _swi_handler(); // NOLINT
-extern void _pabort_handler(); // NOLINT
-extern void _dabort_handler(); // NOLINT
-extern void _irq_handler(); // NOLINT
-extern void _fiq_handler(); // NOLINT
+extern void _und_handler(void);
+extern void _swi_handler(void);
+extern void _pabort_handler(void);
+extern void _dabort_handler(void);
+extern void _irq_handler(void);
+extern void _fiq_handler(void);
 
 #define LDR_PC_OFFSET(here, target) ({ \
     uint32_t opcode = 0xE51FF000; \
