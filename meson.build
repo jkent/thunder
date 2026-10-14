@@ -10,5 +10,4 @@ subproject('picolibc', default_options: [
     'picocrt=false',
 ])
 
-subproject('thunder')
-subproject('uart_tool')
+subproject(meson.get_external_property('project'))

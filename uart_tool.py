@@ -16,7 +16,7 @@ from time import sleep
 
 VERSION = [0, 0, 1, 'preview3']
 ROOT_DIR = Path(path.dirname(__file__)).resolve()
-TOOL_BINARY = Path(ROOT_DIR, 'buildDir', 'subprojects', 'uart_tool', 'uart_tool.bin')
+TOOL_BINARY = Path(ROOT_DIR, 'buildDir.uart_tool', 'subprojects', 'uart_tool', 'uart_tool.bin')
 
 class Progress:
     def __init__(self, total):
@@ -50,14 +50,11 @@ class PowerLossException(Exception):
 class UartTool:
     def __init__(self, port, baudrate, wait_power=False):
         if not TOOL_BINARY.exists():
-            command = ['meson', 'setup', '--cross-file=arm-none-eabi.txt', 'buildDir', '--wipe']
+            command = ['./build.sh', 'uart_tool']
             result = subprocess.check_call(command, cwd=ROOT_DIR)
             if result:
                 exit(result)
-            command = ['ninja', '-C', 'buildDir']
-            result = subprocess.check_call(command, cwd=ROOT_DIR)
-            if result:
-                exit(result)
+            assert(TOOL_BINARY.exists())
 
         self.sp = Serial(port, 19200, timeout=0.25)
         self.baudrate = baudrate

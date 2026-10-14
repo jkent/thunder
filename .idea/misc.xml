@@ -15,6 +15,7 @@
         </option>
         <option name="profiles">
           <MesonProfile>
+            <option name="buildDir" value="buildDir.thunder" />
             <option name="compilerInfoSelection" value="HOST" />
             <option name="setupOptions">
               <list>

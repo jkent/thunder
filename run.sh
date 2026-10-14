@@ -4,20 +4,14 @@
 #!/bin/sh
 
 if [ -z "$1" ]; then
-    app=thunder
-else
-    app=$1
+    echo "Usage: $0 [PROJECT]"
+    exit 1
 fi
 
-if [ ! -d buildDir ]; then
-    meson setup --cross-file=arm-none-eabi.txt buildDir || exit 1
-else
-    meson setup --reconfigure --cross-file=arm-none-eabi.txt buildDir || exit 1
-fi
-ninja -C buildDir
-
-if [ ! -e buildDir/subprojects/$app/$app.bin ]; then
-    echo "No such project to boot!" >&2
+builddir="buildDir.$1"
+binary="$builddir/subprojects/$1/$1.bin"
+if [ ! -f "$binary" ]; then
+    echo "Project binary does not exist!" >&2
     exit 1
 fi
 
@@ -28,9 +22,9 @@ fi
 
 if lsusb -d 0403:7BAD > /dev/null; then
     pip install libusb1
-    #./udc_tool.py -l 0 buildDir/subprojects/$app/$app.bin -x 0
-    ./udc_tool.py buildDir/subprojects/$app/$app.bin
+    #./udc_tool.py -l 0 "$binary" -x 0
+    ./udc_tool.py "$binary"
 else
     pip install pyserial
-    ./uart_tool.py -b 1500000 -l 0 buildDir/subprojects/$app/$app.bin -x 0 -t -w
+    ./uart_tool.py -b 1500000 -l 0x100000 "$binary" -x 0x100000 -t -w
 fi

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 [constants]
-arch = ['-march=armv5te', '-mtune=arm926ej-s', '-mthumb', '-mfloat-abi=soft']
+arch = ['-march=armv5te', '-mtune=arm926ej-s', '-marm', '-mfloat-abi=soft']
 specs = ['-specs=sync-none.specs']
 cflags = ['-Os', '-g3', '-DNDEBUG', '-nolibc', '-nostdlib', '-ffreestanding']
 triplet = 'arm-none-eabi-'
@@ -28,3 +28,4 @@ endian     = 'little'
 
 [properties]
 needs_exe_wrapper = true
+project = 'thunder'
