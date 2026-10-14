@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
-
+import asyncclick
 import asyncclick as click
 import asyncio
 import struct
 import usb1
 
-class AsyncUSBDevice:
+
+class USBDevice:
     def __init__(self, vendor_id, product_id):
         self.context = usb1.USBContext()
 
@@ -19,6 +20,13 @@ class AsyncUSBDevice:
         self._stop_event = asyncio.Event()
         self._usb_thread = asyncio.to_thread(self.usb_event_loop)
         asyncio.create_task(self._usb_thread)
+
+    def close(self):
+        self._stop_event.set()
+        if self.handle:
+            self.handle.releaseInterface(0)
+            self.handle.close()
+        self.context.close()
 
     def usb_event_loop(self):
         while not self._stop_event.is_set():
@@ -81,71 +89,114 @@ class AsyncUSBDevice:
             transfer.cancel()
             raise
 
-    async def close(self):
-        self._stop_event.set()
-        if self.handle:
-            self.handle.releaseInterface(0)
-            self.handle.close()
-        self.context.close()
 
-class UdcTool:
-    def __init__(self):
-        self.dev = AsyncUSBDevice(0x0403, 0x7BAD)
+class RecursiveHelpGroup(click.Group):
+    def format_help(self, ctx, formatter):
+        # 1. Render the standard help documentation for the current group
+        #super().format_help(ctx, formatter)
+        self.format_usage(ctx, formatter)
+        self.format_help_text(ctx, formatter)
+        click.Command.format_options(self, ctx, formatter)
+        commands = self._get_commands(ctx, formatter)
 
-    async def memory_load(self, data, address=0x00000000):
-        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
-        await self.dev.ctrl_xfer(bmRequestType, 0x00, 0, 0,
-                                 struct.pack('<II', address, len(data)))
-        await self.dev.bulk_xfer(0x01, data)
+        if len(commands):
+            limit = formatter.width - 6 - max(len(cmd[0]) for cmd in commands)
 
-    async def memory_dump(self, length, address=0x00000000):
-        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
-        await self.dev.ctrl_xfer(bmRequestType, 0x01, 0, 0,
-                                 struct.pack('<II', address, length))
-        _, data = await self.dev.bulk_xfer(0x82, length)
-        return data
+            rows = []
+            for path, cmd in commands:
+                help = cmd.get_short_help_str(limit)
+                rows.append((path, help))
 
-    async def set_cmdline(self, cmdline):
-        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
-        await self.dev.ctrl_xfer(bmRequestType, 0x02, 0, 0, cmdline.encode())
+            if rows:
+                with formatter.section("Commands"):
+                    formatter.write_dl(rows)
 
-    async def jump(self, address=0x00000000):
-        bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
-        await self.dev.ctrl_xfer(bmRequestType, 0x03, 0, 0,
-                                 struct.pack('<I', address))
+    def _get_commands(self, ctx, formatter, prefix=""):
+        commands = []
+        for cmd_name in self.list_commands(ctx):
+            cmd = self.get_command(ctx, cmd_name)
+            if cmd is None or cmd.hidden:
+                continue
+            path = f"{prefix} {cmd_name}" if prefix else cmd_name
+            if isinstance(cmd, click.Group):
+                commands.extend(RecursiveHelpGroup._get_commands(cmd, ctx, formatter, prefix=path))
+                continue
+            commands.append((path, cmd))
+        return commands
 
-    async def close(self):
-        await self.dev.close()
+@click.group(cls=RecursiveHelpGroup)
+@click.pass_context
+async def cli(ctx):
+    dev = USBDevice(0x0403, 0x7BAD)
+    ctx.obj = dev
+    ctx.call_on_close(dev.close)
 
-@click.command()
-@click.option('-l', '--load', nargs=2, type=(int, str), metavar='ADDRESS PATH')
-@click.option('-d', '--dump', nargs=3, type=(int, int, str), metavar='ADDRESS LENGTH PATH')
-@click.option('-c', '--cmdline', type=str, metavar='CMDLINE')
-@click.option('-x', '--execute', type=int, metavar='ADDRESS')
-async def main(load, dump, cmdline, execute):
-    udc_tool = UdcTool()
-    try:
-        if load is not None:
-            address, path = load
-            with open(path, 'rb') as f:
-                data = f.read()
-                await udc_tool.memory_load(data, address)
+@cli.group('get')
+async def cli_get():
+    pass
 
-        if dump is not None:
-            address, length, path = dump
-            with open(path, 'wb') as f:
-                data = await udc_tool.memory_dump(length, address)
-                f.write(data)
+@cli.group('set')
+async def cli_set():
+    pass
 
-        if cmdline is not None:
-            await udc_tool.set_cmdline(cmdline)
+@cli.group('dump')
+async def cli_dump():
+    pass
 
-        if execute is not None:
-            address = execute
-            await udc_tool.jump(address)
+@cli.group('erase')
+async def cli_erase():
+    pass
 
-    finally:
-        await udc_tool.close()
+@cli.group('load')
+async def cli_load():
+    pass
+
+@cli_dump.command('mem')
+@click.argument('filename')
+@click.argument('length', type=int)
+@click.argument('address', type=int, default=0)
+@click.pass_context
+async def cli_dump_mem(ctx, filename, length, address):
+    dev = ctx.obj
+
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, 0x01, 0, 0,
+                        struct.pack('<II', address, length))
+    data = await dev.bulk_xfer(0x01, length)
+    with open(filename, 'rb') as f:
+        f.write(data)
+
+@cli_load.command('mem')
+@click.argument('filename')
+@click.argument('address', type=int, default=0)
+@click.pass_context
+async def cli_load_mem(ctx, filename, address):
+    dev = ctx.obj
+
+    with open(filename, 'rb') as f:
+        data = f.read()
+
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, 0x00, 0, 0,
+                        struct.pack('<II', address, len(data)))
+    await dev.bulk_xfer(0x01, data)
+
+@cli_set.command('cmdline')
+@click.argument('cmdline')
+@click.pass_context
+async def cli_set_cmdline(ctx, cmdline):
+    dev = ctx.obj
+
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, 0x02, 0, 0,
+                        cmdline.encode())
+
+@cli.command('run')
+@click.argument('address', type=int, default=0)
+@click.pass_context
+async def cli_run(ctx, address):
+    dev = ctx.obj
+
+    bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
+    await dev.ctrl_xfer(bmRequestType, 0x03, 0, 0,
+                        struct.pack('<I', address))
 
 if __name__ == '__main__':
-    main()
+    cli()

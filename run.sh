@@ -8,7 +8,9 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
-./build.sh $1 || exit 1
+if [ "$1" == "thunder" ]; then
+    ./build.sh $1 || exit 1
+fi
 
 builddir="buildDir.$1"
 binary="$builddir/subprojects/$1/$1.bin"
@@ -24,7 +26,8 @@ fi
 
 if lsusb -d 0403:7BAD > /dev/null; then
     pip install asyncclick libusb1
-    ./thunder.py -l 0 "$binary" -x 0
+    ./thunder.py load mem "$binary"
+    ./thunder.py run
 else
     pip install pyserial
     ./uart_tool.py -b 1500000 -l 0 "$binary" -x 0 -t -w
