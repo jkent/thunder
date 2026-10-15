@@ -1,7 +1,6 @@
+#!/bin/sh
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
-
-#!/bin/sh
 
 if [ -z "$1" ]; then
     echo "Usage: $0 [PROJECT]"
