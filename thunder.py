@@ -7,6 +7,20 @@ import asyncio
 import struct
 import usb1
 
+USB_EP_OUT = 0x01
+USB_EP_IN  = 0x82
+
+USB_VREQ_DATA = 0
+USB_VREQ_CMD = 1
+USB_VREQ_GET = 2
+USB_VREQ_SET = 3
+
+USB_VREQ_DATA_MEM_OUT = 0
+USB_VREQ_DATA_MEM_IN = 1
+
+USB_VREQ_CMD_RUN = 0
+
+USB_VREQ_GETSET_CMDLINE = 0
 
 class USBDevice:
     def __init__(self, vendor_id, product_id):
@@ -131,24 +145,8 @@ async def cli(ctx):
     ctx.obj = dev
     ctx.call_on_close(dev.close)
 
-@cli.group('get')
-async def cli_get():
-    pass
-
-@cli.group('set')
-async def cli_set():
-    pass
-
 @cli.group('dump')
 async def cli_dump():
-    pass
-
-@cli.group('erase')
-async def cli_erase():
-    pass
-
-@cli.group('load')
-async def cli_load():
     pass
 
 @cli_dump.command('mem')
@@ -159,11 +157,33 @@ async def cli_load():
 async def cli_dump_mem(ctx, filename, length, address):
     dev = ctx.obj
 
-    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, 0x01, 0, 0,
-                        struct.pack('<II', address, length))
-    data = await dev.bulk_xfer(0x01, length)
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_DATA, 0,
+                        USB_VREQ_DATA_MEM_IN, struct.pack('<II', address, length))
+    length, data = await dev.bulk_xfer(USB_EP_IN, length)
     with open(filename, 'rb') as f:
-        f.write(data)
+        f.write(data[:length])
+
+@cli.group('get')
+async def cli_get():
+    pass
+
+@cli_get.command('cmdline')
+@click.pass_context
+async def cli_get_cmdline(ctx):
+    dev = ctx.obj
+
+    length, data = await dev.ctrl_xfer(usb1.ENDPOINT_IN | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_GET, 0,
+                                 USB_VREQ_GETSET_CMDLINE, 4096)
+    cmdline = bytes(data[:length]).decode()
+    print(cmdline)
+
+@cli.group('erase')
+async def cli_erase():
+    pass
+
+@cli.group('load')
+async def cli_load():
+    pass
 
 @cli_load.command('mem')
 @click.argument('filename')
@@ -175,18 +195,10 @@ async def cli_load_mem(ctx, filename, address):
     with open(filename, 'rb') as f:
         data = f.read()
 
-    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, 0x00, 0, 0,
-                        struct.pack('<II', address, len(data)))
-    await dev.bulk_xfer(0x01, data)
-
-@cli_set.command('cmdline')
-@click.argument('cmdline')
-@click.pass_context
-async def cli_set_cmdline(ctx, cmdline):
-    dev = ctx.obj
-
-    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, 0x02, 0, 0,
-                        cmdline.encode())
+    length = len(data)
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_DATA, 0,
+                        USB_VREQ_DATA_MEM_OUT, struct.pack('<II', address, length))
+    await dev.bulk_xfer(USB_EP_OUT, data)
 
 @cli.command('run')
 @click.argument('address', type=int, default=0)
@@ -194,9 +206,23 @@ async def cli_set_cmdline(ctx, cmdline):
 async def cli_run(ctx, address):
     dev = ctx.obj
 
-    bmRequestType = usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE
-    await dev.ctrl_xfer(bmRequestType, 0x03, 0, 0,
-                        struct.pack('<I', address))
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_CMD, 0,
+                        USB_VREQ_CMD_RUN, struct.pack('<I', address))
+
+@cli.group('set')
+async def cli_set():
+    pass
+
+@cli_set.command('cmdline')
+@click.argument('cmdline')
+@click.pass_context
+async def cli_set_cmdline(ctx, cmdline):
+    dev = ctx.obj
+
+    data = cmdline.encode() + b'\0'
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_SET, 0,
+                        USB_VREQ_GETSET_CMDLINE, data)
+
 
 if __name__ == '__main__':
     cli()

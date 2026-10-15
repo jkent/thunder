@@ -12,6 +12,7 @@
 #include "driver/dma.h"
 #include "driver/dram.h"
 #include "driver/irq.h"
+#include "driver/nand.h"
 #include "driver/spi.h"
 #include "driver/timer.h"
 #include "driver/uart.h"
@@ -37,5 +38,6 @@ void _init(void) // NOLINT
     uart0_fifo_register_stdio();
     udc_init();
 
+    nand_init();
     spi_init();
 }

@@ -514,12 +514,19 @@ static void recv_event(const event_t *event)
         }
 
         if (event->setup.packet.RequestType.type == USB_REQTYPE_TYPE_STANDARD) {
-            ch9_std_handler(&event->setup.packet);
+            if (ch9_std_handler(&event->setup.packet)) {
+                break;
+            }
         }
         break;
 
     case EVENT_COMPLETE:
-        call_gadget_event(complete, &event->complete.xfer);
+        if (USB_EP_GET_IDX(event->complete.xfer.address) == 0) {
+            call_gadget_event(ep0_complete, &event->complete.xfer);
+        }
+        if (event->complete.xfer.complete) {
+            event->complete.xfer.complete(gadget, &event->complete.xfer);
+        }
         break;
     }
 }

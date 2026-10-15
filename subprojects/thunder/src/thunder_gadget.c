@@ -6,9 +6,9 @@
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#include "stdlib.h"
 #include "arm/cache.h"
 #include "driver/udc.h"
 #include "lib/atags.h"
@@ -27,15 +27,30 @@
 #define SERIALNUM_STRING u"0123456789"
 #define INTERFACE_STRING u"Thunder Bootloader"
 
+#define MACH_LF1000 0x7EC
+
 enum {
-    USB_VREQ_ENQUEUE_OUT,
-    USB_VREQ_ENQUEUE_IN,
-    USB_VREQ_SET_CMDLINE,
-    USB_VREQ_EXECUTE,
+    USB_VREQ_DATA,
+    USB_VREQ_CMD,
+    USB_VREQ_GET,
+    USB_VREQ_SET,
 };
 
-typedef struct xfer_info xfer_info_t;
-struct xfer_info {
+enum {
+    USB_VREQ_DATA_MEM_OUT,
+    USB_VREQ_DATA_MEM_IN,
+};
+
+enum {
+    USB_VREQ_CMD_RUN,
+};
+
+enum {
+    USB_VREQ_GETSET_CMDLINE,
+};
+
+typedef struct data_mem_info data_mem_info_t;
+struct data_mem_info {
     uintptr_t base;
     size_t length;
 };
@@ -47,6 +62,7 @@ struct usb_config_descriptor {
 } __packed;
 
 static int configuration;
+static udc_xfer_t xfer_ep0;
 static udc_xfer_t xfer_out;
 static udc_xfer_t xfer_in;
 static char *cmdline;
@@ -211,54 +227,179 @@ static struct usb_string_descriptor *str_desc[] = {
     &str4_desc,
 };
 
+static void set_cmdline_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
+{
+    (void) gadget;
+
+    if (xfer->status != 0) {
+        return;
+    }
+
+    if (xfer->actual > 0 && cmdline[0] == 0) {
+        free(cmdline);
+        cmdline = NULL;
+        return;
+    }
+
+    cmdline[xfer->actual] = 0;
+}
+
+static void data_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
+{
+    (void) gadget;
+
+    uint16_t wIndex = (uintptr_t) xfer->user;
+
+    if (xfer->status != 0) {
+        return;
+    }
+
+    switch (wIndex) {
+    case USB_VREQ_DATA_MEM_OUT:
+        {
+            data_mem_info_t *data_mem_info = xfer->buf;
+            udc_ep_nuke(USB_BULK_EP_OUT, -ECONNRESET);
+            memset(&xfer_out, 0, sizeof(xfer_out));
+            xfer_out.buf = (void *) data_mem_info->base;
+            xfer_out.length = data_mem_info->length;
+            udc_ep_enqueue(USB_BULK_EP_OUT, &xfer_out);
+        }
+        break;
+
+    case USB_VREQ_DATA_MEM_IN:
+        {
+            data_mem_info_t *data_mem_info = xfer->buf;
+            udc_ep_nuke(USB_BULK_EP_IN, -ECONNRESET);
+            memset(&xfer_in, 0, sizeof(xfer_in));
+            xfer_in.buf = (void *) data_mem_info->base;
+            xfer_in.length = data_mem_info->length;
+            udc_ep_enqueue(USB_BULK_EP_IN, &xfer_in);
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+
+static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
+{
+    uint16_t wIndex = (uintptr_t) xfer->user;
+
+    if (xfer->status != 0) {
+        return;
+    }
+
+    switch (wIndex) {
+    case USB_VREQ_CMD_RUN:
+        {
+            uintptr_t address = *(uintptr_t *) xfer->buf;
+            disable_irqs();
+            mmu_disable();
+            void (*entrypoint)(uint32_t r0, uint32_t mach_id, void *atags) = (void *) address;
+            entrypoint(0, MACH_LF1000, build_atags(cmdline));
+        }
+        break;
+
+    default:
+        break;
+    }
+}
+
 static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
 {
-    static xfer_info_t xfer_info;
+    static data_mem_info_t data_info;
     static uintptr_t address;
 
+    if (setup->RequestType.recipient != USB_REQTYPE_RECIPIENT_DEVICE) {
+        return false;
+    }
+
     switch (setup->bRequest) {
-    case USB_VREQ_ENQUEUE_OUT:
-    case USB_VREQ_ENQUEUE_IN:
-        if (setup->RequestType.recipient != USB_REQTYPE_RECIPIENT_DEVICE) {
-            return false;
-        }
+    case USB_VREQ_DATA:
         if (!usb_reqtype_is_to_device(setup)) {
             return false;
         }
-        if (setup->wLength != sizeof(xfer_info)) {
-            return false;
-        }
-        udc_ep0_xfer(&xfer_info, sizeof(xfer_info), (void *)(uintptr_t) setup->bRequest);
-        return true;
+        switch (setup->wIndex) {
+        case USB_VREQ_DATA_MEM_OUT:
+        case USB_VREQ_DATA_MEM_IN:
+            if (setup->wLength != sizeof(data_info)) {
+                return false;
+            }
+            memset(&xfer_ep0, 0, sizeof(xfer_ep0));
+            xfer_ep0.buf = &data_info;
+            xfer_ep0.length = MIN(setup->wLength, sizeof(data_info));
+            xfer_ep0.user = (void *)(uintptr_t) setup->wIndex;
+            xfer_ep0.complete = data_complete;
+            udc_ep_enqueue(0, &xfer_ep0);
+            return true;
 
-    case USB_VREQ_SET_CMDLINE:
-        if (setup->RequestType.recipient != USB_REQTYPE_RECIPIENT_DEVICE) {
-            return false;
+        default:
+            break;
         }
+        break;
+
+    case USB_VREQ_CMD:
         if (!usb_reqtype_is_to_device(setup)) {
             return false;
         }
-        char *new_cmdline = realloc(cmdline, setup->wLength + 1);
-        if (!new_cmdline) {
+        switch (setup->wIndex) {
+        case USB_VREQ_CMD_RUN:
+            if (setup->wLength != sizeof(address)) {
+                return false;
+            }
+            memset(&xfer_ep0, 0, sizeof(xfer_ep0));
+            xfer_ep0.buf = &address;
+            xfer_ep0.length = MIN(setup->wLength, sizeof(address));
+            xfer_ep0.user = (void *)(uintptr_t) setup->wIndex;
+            xfer_ep0.complete = cmd_complete;
+            udc_ep_enqueue(0, &xfer_ep0);
+            return true;
+
+        default:
+            break;
+        }
+        break;
+
+    case USB_VREQ_GET:
+        if (!usb_reqtype_is_to_host(setup)) {
+            return false;
+        }
+
+        switch (setup->wIndex) {
+        case USB_VREQ_GETSET_CMDLINE:
+            udc_ep0_xfer(cmdline, cmdline ? MIN(setup->wLength, strlen(cmdline)) : 0);
+            return true;
+
+        default:
+            break;
+        }
+        break;
+
+    case USB_VREQ_SET:
+        if (!usb_reqtype_is_to_device(setup)) {
+            return false;
+        }
+
+        switch (setup->wIndex) {
+        case USB_VREQ_GETSET_CMDLINE:
             free(cmdline);
-            return false;
-        }
-        cmdline = new_cmdline;
-        udc_ep0_xfer(&cmdline, setup->wLength, (void *)(uintptr_t) setup->bRequest);
-        return true;
+            cmdline = malloc(setup->wLength + 1);
+            if (cmdline == NULL) {
+                return false;
+            }
 
-    case USB_VREQ_EXECUTE:
-        if (setup->RequestType.recipient != USB_REQTYPE_RECIPIENT_DEVICE) {
-            return false;
+            memset(&xfer_ep0, 0, sizeof(xfer_ep0));
+            xfer_ep0.buf = cmdline;
+            xfer_ep0.length = setup->wLength;
+            xfer_ep0.complete = set_cmdline_complete;
+            udc_ep_enqueue(0, &xfer_ep0);
+            return true;
+
+        default:
+            break;
         }
-        if (!usb_reqtype_is_to_device(setup)) {
-            return false;
-        }
-        if (setup->wLength != sizeof(address)) {
-            return false;
-        }
-        udc_ep0_xfer(&address, sizeof(address), (void *)(uintptr_t) setup->bRequest);
-        return true;
+        break;
 
     default:
         break;
@@ -314,54 +455,6 @@ static int on_set_config(udc_gadget_t *gadget, int value)
     return -1;
 }
 
-static int on_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
-{
-    (void) gadget;
-
-    if (xfer->address == 0) {
-        switch ((uintptr_t) xfer->user) {
-        case USB_VREQ_ENQUEUE_OUT:
-            {
-                xfer_info_t *xfer_info = xfer->buf;
-                udc_ep_nuke(USB_BULK_EP_OUT, ECONNRESET);
-                memset(&xfer_out, 0, sizeof(xfer_out));
-                xfer_out.buf = (void *) xfer_info->base;
-                xfer_out.length = xfer_info->length;
-                udc_ep_enqueue(USB_BULK_EP_OUT, &xfer_out);
-            }
-            break;
-
-        case USB_VREQ_ENQUEUE_IN:
-            {
-                xfer_info_t *xfer_info = xfer->buf;
-                udc_ep_nuke(USB_BULK_EP_IN, ECONNRESET);
-                memset(&xfer_in, 0, sizeof(xfer_in));
-                xfer_in.buf = (void *) xfer_info->base;
-                xfer_in.length = xfer_info->length;
-                udc_ep_enqueue(USB_BULK_EP_IN, &xfer_in);
-            }
-            break;
-
-        case USB_VREQ_SET_CMDLINE:
-            cmdline[xfer->actual] = '\0';
-            break;
-
-        case USB_VREQ_EXECUTE:
-            {
-                disable_irqs();
-                mmu_disable();
-                void (*entrypoint)(uint32_t r0, uint32_t mach_id, void *atags) = (void *)*(uintptr_t *) xfer->buf;
-                entrypoint(0, 0x7ec, build_atags(cmdline));
-            }
-
-        default:
-            break;
-        }
-    }
-
-    return 0;
-}
-
 static int irq_set_speed(udc_gadget_t *gadget, enum udc_speed speed)
 {
     switch (speed) {
@@ -391,7 +484,6 @@ udc_gadget_t thunder_gadget = {
         .reset = on_reset,
         .setup = on_setup,
         .set_config = on_set_config,
-        .complete = on_complete,
         .irq_set_speed = irq_set_speed,
     },
     .desc.str = str_desc,

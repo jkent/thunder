@@ -30,8 +30,7 @@ struct udc_gadget_events {
     int (*suspend)(udc_gadget_t *gadget, bool state);
     int (*setup)(udc_gadget_t *gadget, const struct usb_setup_packet *setup);
     int (*set_config)(udc_gadget_t *gadget, int value);
-    int (*complete)(udc_gadget_t *gadget, const udc_xfer_t *xfer);
-
+    int (*ep0_complete)(udc_gadget_t *gadget, const udc_xfer_t *xfer);
     int (*irq_set_speed)(udc_gadget_t *gadget, udc_speed_t speed);
 };
 
@@ -58,6 +57,7 @@ struct udc_xfer {
     int address;
     int status;
     udc_xfer_t *next;
+    void (*complete)(udc_gadget_t *gadget, const udc_xfer_t *xfer);
     bool zero;
 };
 
