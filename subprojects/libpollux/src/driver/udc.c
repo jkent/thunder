@@ -624,12 +624,11 @@ void udc_set_remote_wakeup(bool remote_wakeup)
 /******************************************************************************/
 /* Endpoint API */
 
-void udc_ep0_xfer(void *buf, size_t length, void *user)
+void udc_ep0_xfer(void *buf, size_t length)
 {
     memset(&udc.ep0_xfer, 0, sizeof(udc.ep0_xfer));
     udc.ep0_xfer.buf = (void *) buf;
     udc.ep0_xfer.length = length;
-    udc.ep0_xfer.user = user;
     udc_ep_enqueue(udc.ep[0].address, &udc.ep0_xfer);
 }
 
