@@ -49,8 +49,14 @@ void nand_reset(void)
     nand_wait_busy();
 }
 
-uint32_t nand_read_id(void)
+uint32_t nand_read_id(int bank)
 {
+    if (bank == 0) {
+        io_clrbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
+    } else {
+        io_setbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
+    }
+
     io_write8(NAND_BASE + NAND_CMD, 0x90);
     io_write8(NAND_BASE + NAND_ADDR, 0x00);
     return io_read32(NAND_BASE + NAND_DATA);

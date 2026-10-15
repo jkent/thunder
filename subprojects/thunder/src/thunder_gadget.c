@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "arm/cache.h"
+#include "driver/nand.h"
 #include "driver/udc.h"
 #include "lib/atags.h"
 #include "lib/usb_ch9.h"
@@ -47,6 +48,7 @@ enum {
 
 enum {
     USB_VREQ_GETSET_CMDLINE,
+    USB_VREQ_GET_NANDID,
 };
 
 typedef struct data_mem_info data_mem_info_t;
@@ -370,6 +372,15 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
         case USB_VREQ_GETSET_CMDLINE:
             udc_ep0_xfer(cmdline, cmdline ? MIN(setup->wLength, strlen(cmdline)) : 0);
             return true;
+
+        case USB_VREQ_GET_NANDID:
+            {
+                static uint32_t id;
+                id = nand_read_id(setup->wValue);
+                udc_ep0_xfer(&id, MIN(setup->wLength, sizeof(id)));
+                return true;
+            }
+            break;
 
         default:
             break;

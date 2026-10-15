@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
-import asyncclick
+
 import asyncclick as click
 import asyncio
 import struct
@@ -21,6 +21,7 @@ USB_VREQ_DATA_MEM_IN = 1
 USB_VREQ_CMD_RUN = 0
 
 USB_VREQ_GETSET_CMDLINE = 0
+USB_VREQ_GET_NANDID = 1
 
 class USBDevice:
     def __init__(self, vendor_id, product_id):
@@ -172,10 +173,21 @@ async def cli_get():
 async def cli_get_cmdline(ctx):
     dev = ctx.obj
 
-    length, data = await dev.ctrl_xfer(usb1.ENDPOINT_IN | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_GET, 0,
-                                 USB_VREQ_GETSET_CMDLINE, 4096)
+    length, data = await dev.ctrl_xfer(usb1.ENDPOINT_IN | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                                       USB_VREQ_GET, 0, USB_VREQ_GETSET_CMDLINE, 4096)
     cmdline = bytes(data[:length]).decode()
     print(cmdline)
+
+@cli_get.command('nand-id')
+@click.argument('chip', default=0)
+@click.pass_context
+async def cli_get_nand_id(ctx, chip):
+    dev = ctx.obj
+
+    length, data = await dev.ctrl_xfer(usb1.ENDPOINT_IN | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                                       USB_VREQ_GET, chip, USB_VREQ_GET_NANDID, 4)
+    nand_id = bytes(data[:length])
+    print(f'{nand_id.hex(' ').upper()}')
 
 @cli.group('erase')
 async def cli_erase():
