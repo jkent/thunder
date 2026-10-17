@@ -2,9 +2,13 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
-import asyncclick as click
 import asyncio
 import struct
+from struct import Struct
+from sys import stderr
+from typing import NamedTuple
+
+import asyncclick as click
 import usb1
 
 USB_EP_OUT = 0x01
@@ -15,13 +19,38 @@ USB_VREQ_CMD = 1
 USB_VREQ_GET = 2
 USB_VREQ_SET = 3
 
-USB_VREQ_DATA_MEM_OUT = 0
-USB_VREQ_DATA_MEM_IN = 1
+USB_VREQ_DATA_MEM_WRITE = 0
+USB_VREQ_DATA_MEM_READ = 1
 
 USB_VREQ_CMD_RUN = 0
+USB_VREQ_CMD_NAND_RAW_PAGE_WRITE = 1
+USB_VREQ_CMD_NAND_RAW_PAGE_READ = 2
 
 USB_VREQ_GETSET_CMDLINE = 0
 USB_VREQ_GET_NANDID = 1
+USB_VREQ_GET_NANDINFO = 2
+
+class Progress:
+    def __init__(self, total):
+        self._total =  total or 1
+        self._value = 0
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type is None:
+            self._value = self._total
+            self.update()
+        if self._value > 0:
+            print(file=stderr)
+        return False
+    def update(self):
+        percent = int((self._value / self._total) * 100)
+        bar = '#' * (percent // 2) + '-' * (50 - (percent // 2))
+        stderr.write(f'\r[{bar}] {percent: 3d}%')
+        stderr.flush()
+    def add(self, increment):
+        self._value += increment
+        self.update()
 
 class USBDevice:
     def __init__(self, vendor_id, product_id):
@@ -139,6 +168,29 @@ class RecursiveHelpGroup(click.Group):
             commands.append((path, cmd))
         return commands
 
+async def get_nand_info(dev, bank):
+    struct = Struct('<QQII4xHHHBBB')
+
+    class NandInfo(NamedTuple):
+        id: int
+        size: int
+        blocks: int
+        block_size: int
+        pages_per_block: int
+        page_size: int
+        spare_size: int
+        bank: int
+        col_cycles: int
+        row_cycles: int
+
+        @classmethod
+        def decode(cls, data):
+            return cls(*struct.unpack(bytes(data)))
+
+    _, data = await dev.ctrl_xfer(usb1.ENDPOINT_IN | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                                  USB_VREQ_GET, USB_VREQ_GET_NANDINFO, bank, struct.size)
+    return NandInfo.decode(bytes(data))
+
 @click.group(cls=RecursiveHelpGroup)
 @click.pass_context
 async def cli(ctx):
@@ -158,11 +210,50 @@ async def cli_dump():
 async def cli_dump_mem(ctx, filename, length, address):
     dev = ctx.obj
 
-    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_DATA, 0,
-                        USB_VREQ_DATA_MEM_IN, struct.pack('<II', address, length))
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                        USB_VREQ_DATA, USB_VREQ_DATA_MEM_READ, 0,
+                        struct.pack('<II', address, length))
     length, data = await dev.bulk_xfer(USB_EP_IN, length)
     with open(filename, 'rb') as f:
         f.write(data[:length])
+
+@cli_dump.command('raw-nand')
+@click.argument('filename')
+@click.argument('first-page', type=int, default=0)
+@click.argument('count', type=int, default=None)
+@click.option('-b', '--bank', type=int, default=0)
+@click.pass_context
+async def cli_dump_raw_nand(ctx, filename, first_page, count, bank):
+    dev = ctx.obj
+
+    info = await get_nand_info(dev, bank)
+    raw_page_size = info.page_size + info.spare_size
+    if count is None:
+        count = info.blocks * info.pages_per_block - first_page
+    max_pages_per_read = (4 << 20) // raw_page_size
+
+    with open(filename, 'wb') as f:
+        chunk_page = first_page
+        remaining_pages = count
+        with Progress(remaining_pages) as bar:
+            while remaining_pages > 0:
+                pages_to_read = min(remaining_pages, max_pages_per_read)
+                await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                                    USB_VREQ_CMD, USB_VREQ_CMD_NAND_RAW_PAGE_READ, 0,
+                                    struct.pack('<Iiii', 0, bank, chunk_page, pages_to_read))
+                await asyncio.sleep(0.1)
+                length = pages_to_read * raw_page_size
+                await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                                    USB_VREQ_DATA, USB_VREQ_DATA_MEM_READ, 0,
+                                    struct.pack('<II', 0, length), timeout_ms=8000)
+                chunk_length, chunk = await dev.bulk_xfer(USB_EP_IN, length, timeout_ms=8000)
+                assert(chunk_length == length)
+
+                chunk_page += pages_to_read
+                remaining_pages -= pages_to_read
+                f.write(chunk[:length])
+                bar.add(pages_to_read)
+
 
 @cli.group('get')
 async def cli_get():
@@ -174,20 +265,18 @@ async def cli_get_cmdline(ctx):
     dev = ctx.obj
 
     length, data = await dev.ctrl_xfer(usb1.ENDPOINT_IN | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
-                                       USB_VREQ_GET, 0, USB_VREQ_GETSET_CMDLINE, 4096)
+                                       USB_VREQ_GET, USB_VREQ_GETSET_CMDLINE, 0, 4096)
     cmdline = bytes(data[:length]).decode()
     print(cmdline)
 
-@cli_get.command('nand-id')
-@click.argument('chip', default=0)
+@cli_get.command('nand-info')
+@click.argument('bank', default=0)
 @click.pass_context
-async def cli_get_nand_id(ctx, chip):
+async def cli_get_nand_info(ctx, bank):
     dev = ctx.obj
 
-    length, data = await dev.ctrl_xfer(usb1.ENDPOINT_IN | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
-                                       USB_VREQ_GET, chip, USB_VREQ_GET_NANDID, 4)
-    nand_id = bytes(data[:length])
-    print(f'{nand_id.hex(' ').upper()}')
+    info = await get_nand_info(dev, bank)
+    print(info)
 
 @cli.group('erase')
 async def cli_erase():
@@ -208,8 +297,9 @@ async def cli_load_mem(ctx, filename, address):
         data = f.read()
 
     length = len(data)
-    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_DATA, 0,
-                        USB_VREQ_DATA_MEM_OUT, struct.pack('<II', address, length))
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                        USB_VREQ_DATA, USB_VREQ_DATA_MEM_WRITE, 0,
+                        struct.pack('<II', address, length))
     await dev.bulk_xfer(USB_EP_OUT, data)
 
 @cli.command('run')
@@ -218,8 +308,9 @@ async def cli_load_mem(ctx, filename, address):
 async def cli_run(ctx, address):
     dev = ctx.obj
 
-    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_CMD, 0,
-                        USB_VREQ_CMD_RUN, struct.pack('<I', address))
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                        USB_VREQ_CMD, USB_VREQ_CMD_RUN, 0,
+                        struct.pack('<I', address))
 
 @cli.group('set')
 async def cli_set():
@@ -232,8 +323,8 @@ async def cli_set_cmdline(ctx, cmdline):
     dev = ctx.obj
 
     data = cmdline.encode() + b'\0'
-    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE, USB_VREQ_SET, 0,
-                        USB_VREQ_GETSET_CMDLINE, data)
+    await dev.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
+                        USB_VREQ_SET, USB_VREQ_GETSET_CMDLINE, 0, data)
 
 
 if __name__ == '__main__':

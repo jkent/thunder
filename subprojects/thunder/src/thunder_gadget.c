@@ -38,23 +38,34 @@ enum {
 };
 
 enum {
-    USB_VREQ_DATA_MEM_OUT,
-    USB_VREQ_DATA_MEM_IN,
+    USB_VREQ_DATA_MEM_WRITE,
+    USB_VREQ_DATA_MEM_READ,
 };
 
 enum {
     USB_VREQ_CMD_RUN,
+    USB_VREQ_CMD_NAND_RAW_PAGE_WRITE,
+    USB_VREQ_CMD_NAND_RAW_PAGE_READ,
 };
 
 enum {
     USB_VREQ_GETSET_CMDLINE,
     USB_VREQ_GET_NANDID,
+    USB_VREQ_GET_NANDINFO,
 };
 
 typedef struct data_mem_info data_mem_info_t;
 struct data_mem_info {
     uintptr_t base;
     size_t length;
+};
+
+typedef struct cmd_nand_page_info cmd_nand_page_info_t;
+struct cmd_nand_page_info {
+    uintptr_t base;
+    int bank;
+    int page;
+    int count;
 };
 
 struct usb_config_descriptor {
@@ -250,31 +261,31 @@ static void data_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
 {
     (void) gadget;
 
-    uint16_t wIndex = (uintptr_t) xfer->user;
+    uint16_t wValue = (uintptr_t) xfer->user;
 
     if (xfer->status != 0) {
         return;
     }
 
-    switch (wIndex) {
-    case USB_VREQ_DATA_MEM_OUT:
+    switch (wValue) {
+    case USB_VREQ_DATA_MEM_WRITE:
         {
-            data_mem_info_t *data_mem_info = xfer->buf;
+            data_mem_info_t *info = xfer->buf;
             udc_ep_nuke(USB_BULK_EP_OUT, -ECONNRESET);
             memset(&xfer_out, 0, sizeof(xfer_out));
-            xfer_out.buf = (void *) data_mem_info->base;
-            xfer_out.length = data_mem_info->length;
+            xfer_out.buf = (void *) info->base;
+            xfer_out.length = info->length;
             udc_ep_enqueue(USB_BULK_EP_OUT, &xfer_out);
         }
         break;
 
-    case USB_VREQ_DATA_MEM_IN:
+    case USB_VREQ_DATA_MEM_READ:
         {
-            data_mem_info_t *data_mem_info = xfer->buf;
+            data_mem_info_t *info = xfer->buf;
             udc_ep_nuke(USB_BULK_EP_IN, -ECONNRESET);
             memset(&xfer_in, 0, sizeof(xfer_in));
-            xfer_in.buf = (void *) data_mem_info->base;
-            xfer_in.length = data_mem_info->length;
+            xfer_in.buf = (void *) info->base;
+            xfer_in.length = info->length;
             udc_ep_enqueue(USB_BULK_EP_IN, &xfer_in);
         }
         break;
@@ -286,13 +297,13 @@ static void data_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
 
 static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
 {
-    uint16_t wIndex = (uintptr_t) xfer->user;
+    uint16_t wValue = (uintptr_t) xfer->user;
 
     if (xfer->status != 0) {
         return;
     }
 
-    switch (wIndex) {
+    switch (wValue) {
     case USB_VREQ_CMD_RUN:
         {
             uintptr_t address = *(uintptr_t *) xfer->buf;
@@ -303,6 +314,24 @@ static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
         }
         break;
 
+    case USB_VREQ_CMD_NAND_RAW_PAGE_READ:
+        {
+            cmd_nand_page_info_t *info = xfer->buf;
+            const nand_chip_t *chip = nand_info(info->bank);
+            if (!chip) {
+                return;
+            }
+            if (nand_acquire(info->bank, KTICK_MAX)) {
+                size_t length = chip->page_size + chip->spare_size;
+                for (int i = 0; i < info->count; i++) {
+                    void *buf = (void *)info->base + (length * i);
+                    nand_read_page_raw(info->page + i, 0, buf, length);
+                }
+                nand_release();
+            }
+        }
+        break;
+
     default:
         break;
     }
@@ -310,8 +339,12 @@ static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
 
 static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
 {
-    static data_mem_info_t data_info;
-    static uintptr_t address;
+    static union {
+        uintptr_t address;
+        uint64_t nand_id;
+        data_mem_info_t data_mem_info;
+        cmd_nand_page_info_t cmd_nand_page_info;
+    } u;
 
     if (setup->RequestType.recipient != USB_REQTYPE_RECIPIENT_DEVICE) {
         return false;
@@ -322,16 +355,16 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
         if (!usb_reqtype_is_to_device(setup)) {
             return false;
         }
-        switch (setup->wIndex) {
-        case USB_VREQ_DATA_MEM_OUT:
-        case USB_VREQ_DATA_MEM_IN:
-            if (setup->wLength != sizeof(data_info)) {
+        switch (setup->wValue) {
+        case USB_VREQ_DATA_MEM_WRITE:
+        case USB_VREQ_DATA_MEM_READ:
+            if (setup->wLength != sizeof(u.data_mem_info)) {
                 return false;
             }
             memset(&xfer_ep0, 0, sizeof(xfer_ep0));
-            xfer_ep0.buf = &data_info;
-            xfer_ep0.length = MIN(setup->wLength, sizeof(data_info));
-            xfer_ep0.user = (void *)(uintptr_t) setup->wIndex;
+            xfer_ep0.buf = &u.data_mem_info;
+            xfer_ep0.length = sizeof(u.data_mem_info);
+            xfer_ep0.user = (void *)(uintptr_t) setup->wValue;
             xfer_ep0.complete = data_complete;
             udc_ep_enqueue(0, &xfer_ep0);
             return true;
@@ -345,15 +378,27 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
         if (!usb_reqtype_is_to_device(setup)) {
             return false;
         }
-        switch (setup->wIndex) {
+        switch (setup->wValue) {
         case USB_VREQ_CMD_RUN:
-            if (setup->wLength != sizeof(address)) {
+            if (setup->wLength != sizeof(u.address)) {
                 return false;
             }
             memset(&xfer_ep0, 0, sizeof(xfer_ep0));
-            xfer_ep0.buf = &address;
-            xfer_ep0.length = MIN(setup->wLength, sizeof(address));
-            xfer_ep0.user = (void *)(uintptr_t) setup->wIndex;
+            xfer_ep0.buf = &u.address;
+            xfer_ep0.length = sizeof(u.address);
+            xfer_ep0.user = (void *)(uintptr_t) setup->wValue;
+            xfer_ep0.complete = cmd_complete;
+            udc_ep_enqueue(0, &xfer_ep0);
+            return true;
+
+        case USB_VREQ_CMD_NAND_RAW_PAGE_READ:
+            if (setup->wLength != sizeof(u.cmd_nand_page_info)) {
+                return false;
+            }
+            memset(&xfer_ep0, 0, sizeof(xfer_ep0));
+            xfer_ep0.buf = &u.cmd_nand_page_info;
+            xfer_ep0.length = sizeof(u.cmd_nand_page_info);
+            xfer_ep0.user = (void *)(uintptr_t) setup->wValue;
             xfer_ep0.complete = cmd_complete;
             udc_ep_enqueue(0, &xfer_ep0);
             return true;
@@ -368,17 +413,28 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
             return false;
         }
 
-        switch (setup->wIndex) {
+        switch (setup->wValue) {
         case USB_VREQ_GETSET_CMDLINE:
             udc_ep0_xfer(cmdline, cmdline ? MIN(setup->wLength, strlen(cmdline)) : 0);
             return true;
 
         case USB_VREQ_GET_NANDID:
             {
-                static uint32_t id;
-                id = nand_read_id(setup->wValue);
-                udc_ep0_xfer(&id, MIN(setup->wLength, sizeof(id)));
+                const nand_chip_t *chip = nand_info(setup->wIndex);
+                u.nand_id = chip ? chip->id : 0;
+                udc_ep0_xfer(&u.nand_id, MIN(setup->wLength, sizeof(u.nand_id)));
+                nand_release();
                 return true;
+            }
+            break;
+
+        case USB_VREQ_GET_NANDINFO:
+            {
+                const nand_chip_t *chip = nand_info(setup->wIndex);
+                if (chip) {
+                    udc_ep0_xfer((void *) chip, MIN(setup->wLength, sizeof(*chip)));
+                    return true;
+                }
             }
             break;
 
@@ -392,7 +448,7 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
             return false;
         }
 
-        switch (setup->wIndex) {
+        switch (setup->wValue) {
         case USB_VREQ_GETSET_CMDLINE:
             free(cmdline);
             cmdline = malloc(setup->wLength + 1);

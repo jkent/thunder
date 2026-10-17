@@ -10,265 +10,179 @@
 #include "arm/cache.h"
 #include "driver/dma.h"
 #include "driver/nand.h"
+#include "driver/timer.h"
+#include "kmut.h"
+#include "ksem.h"
+#include "stdio.h"
+#include "stdlib.h"
+#include "driver/irq.h"
 #include "lib/io.h"
 #include "mach/mcus.h"
 
-#include "lib/bch.h"
-#include "lib/secded.h"
 
-
-#define XOR_VAL 0xFFF46D462A61E316ULL
-
+static nand_chip_t *chip, nand_chip[2];
 static dma_channel_t *dma;
+static kmut_t mut;
+static ksem_t dma_sem;
 
-static void nand_wait_busy(void) {
-    /* Wait for tWB, ~100 ns */
-    for (volatile uint32_t count = 0; count < 533; count++)
+void nand_chip_init(struct nand_chip *chip);
+
+static void wait_busy(void)
+{
+    for (volatile int i = 0; i < 1000; i++)
         ;
     while (!(io_read32(MCUS_BASE + MCUS_NFCONTROL) & MCUS_NFCONTROL_RNB))
         ;
 }
 
-void nand_init(void)
-{
-    dma = dma_alloc_channel();
-
-    /* Configure NAND timing */
-    io_clrsetbits32(MCUS_BASE + MCUS_TIMEACS, 0xC00000, 0x000000);
-    io_clrsetbits32(MCUS_BASE + MCUS_TIMECOS, 0xC00000, 0x000000);
-    io_clrsetbits32(MCUS_BASE + MCUS_TIMEACCH, 0xF000, 0x2000);
-    io_clrsetbits32(MCUS_BASE + MCUS_TIMECOH, 0xC00000, 0x100000);
-    io_clrsetbits32(MCUS_BASE + MCUS_TIMECAH, 0xC00000, 0x100000);
-
-    nand_reset();
-}
-
-void nand_reset(void)
+static void nand_reset(void)
 {
     io_write8(NAND_BASE + NAND_CMD, 0xFF);
-    nand_wait_busy();
+    wait_busy();
 }
 
-uint32_t nand_read_id(int bank)
+static void nand_read_id(uint64_t *id)
 {
+    io_write8(NAND_BASE + NAND_CMD, 0x90);
+    io_write8(NAND_BASE + NAND_ADDR, 0x00);
+    *id = io_read32(NAND_BASE + NAND_DATA);
+    *id |= (uint64_t) io_read32(NAND_BASE + NAND_DATA) << 32;
+}
+
+static void send_address(int row, int col)
+{
+    if (col >= 0) {
+        for (int i = 0; i < chip->columns; i++) {
+            io_write8(NAND_BASE + NAND_ADDR, col >> (i * 8));
+        }
+    }
+    if (row >= 0) {
+        for (int i = 0; i < chip->rows; i++) {
+            io_write8(NAND_BASE + NAND_ADDR, row >> (i * 8));
+        }
+    }
+}
+
+static void scan_bad_blocks(void)
+{
+    uint8_t *new_bad_blocks = realloc(chip->bad_blocks, chip->blocks / 8);
+    if (!new_bad_blocks) {
+        return;
+    }
+    chip->bad_blocks = new_bad_blocks;
+
+    for (int block = 0; block < chip->blocks; block++) {
+        for (int page = 0; page < 2; page++) {
+            int row = page + block * chip->pages_per_block;
+            io_write8(NAND_BASE + NAND_CMD, 0x00);
+            send_address(row, chip->page_size);
+            io_write8(NAND_BASE + NAND_CMD, 0x30);
+            wait_busy();
+            uint8_t byte = io_read8(NAND_BASE + NAND_DATA);
+            if (byte != 0xFF) {
+                chip->bad_blocks[block / 8] |= BIT(block % 8);
+                printf("block %d bad\n", block);
+            } else {
+                chip->bad_blocks[block / 8] &= ~BIT(block % 8);
+            }
+        }
+    }
+}
+
+static void dma_complete(dma_channel_t *_dma)
+{
+    (void) _dma;
+
+    ksem_give_isr(&dma_sem);
+}
+
+void nand_init(void)
+{
+    dma_sem.max = 1;
+
+    dma = dma_alloc_channel();
+    if (dma == NULL) {
+        return;
+    }
+    dma->complete = dma_complete;
+
+    /* Configure NAND timing, CYC = 96 MHz, 10.42 nS  */
+    io_clrsetbits32(MCUS_BASE + MCUS_TACS, MCUS_TACS_MASK(11), MCUS_TACS_CYC(11, 0));
+    io_clrsetbits32(MCUS_BASE + MCUS_TCOS, MCUS_TCOS_MASK(11), MCUS_TCOS_CYC(11, 1));
+    io_clrsetbits32(MCUS_BASE + MCUS_TACCH, MCUS_TACCH_MASK(3), MCUS_TACCH_CYC(3, 2));
+    io_clrsetbits32(MCUS_BASE + MCUS_TCOH, MCUS_TCOH_MASK(11), MCUS_TCOH_CYC(11, 1));
+    io_clrsetbits32(MCUS_BASE + MCUS_TCAH, MCUS_TCAH_MASK(11), MCUS_TCAH_CYC(11, 0));
+
+    for (int bank = 0; bank < 2; bank++) {
+        nand_rescan(bank);
+    }
+}
+
+bool nand_acquire(int bank, ktick_t ticks)
+{
+    if (bank < 0 || bank > 1) {
+        return false;
+    }
+    if (!kmut_lock(&mut, ticks)) {
+        return false;
+    }
     if (bank == 0) {
         io_clrbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
     } else {
         io_setbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
     }
-
-    io_write8(NAND_BASE + NAND_CMD, 0x90);
-    io_write8(NAND_BASE + NAND_ADDR, 0x00);
-    return io_read32(NAND_BASE + NAND_DATA);
+    chip = &nand_chip[bank];
+    return true;
 }
 
-static uint64_t nand_read_ecc(void)
+void nand_release(void)
 {
-    uint64_t ecc = io_read32(NAND_BASE + NAND_DATA);
-    ecc |= (uint64_t)io_read16(NAND_BASE + NAND_DATA) << 32;
-    ecc |= (uint64_t)io_read8(NAND_BASE + NAND_DATA) << 48;
-    ecc |= 0xFF00000000000000ULL;
-    ecc ^= XOR_VAL;
-    return ecc;
+    chip = NULL;
+    kmut_unlock(&mut);
 }
 
-void nand_read_page_raw(const uint32_t page, void *data, size_t len)
+bool nand_rescan(int bank)
+{
+    if (bank < 0 || bank > 1) {
+        return false;
+    }
+    memset(&nand_chip[bank], 0, sizeof(nand_chip[bank]));
+    nand_chip[bank].bank = bank;
+    if (nand_acquire(bank, KTICK_MAX)) {
+        nand_reset();
+        nand_read_id(&chip->id);
+        nand_chip_init(chip);
+        scan_bad_blocks();
+        nand_release();
+        return true;
+    }
+    return false;
+}
+
+const nand_chip_t *nand_info(int bank)
+{
+    if (bank < 0 || bank > 1) {
+        return NULL;
+    }
+    return &nand_chip[bank];
+}
+
+bool nand_read_page_raw(int row, int col, void *data, size_t len)
 {
     io_write8(NAND_BASE + NAND_CMD, 0x00);
-    io_write8(NAND_BASE + NAND_ADDR, 0);
-    io_write8(NAND_BASE + NAND_ADDR, page);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 8);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 16);
-    nand_wait_busy();
+    send_address(row, col);
+    io_write8(NAND_BASE + NAND_CMD, 0x30);
+    wait_busy();
 
     io_write32(dma->base + DMA_SRCADDR, NAND_BASE + NAND_DATA);
     io_write32(dma->base + DMA_DSTADDR, (uintptr_t)data);
     io_write16(dma->base + DMA_LENGTH, len - 1);
-    io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_DSTIOSIZE64 |
-            DMA_MODE_SRCNOINC | DMA_MODE_SRCIOSIZE8);
-    while (io_read32(dma->base + DMA_MODE) & DMA_MODE_BUSY)
-        ;
+    io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_INTENB | DMA_MODE_INTPEND |
+            DMA_MODE_DSTIOSIZE32 | DMA_MODE_SRCNOINC | DMA_MODE_SRCIOSIZE32);
+    ksem_take(&dma_sem, KTICK_MAX);
+
     dcache_inv_range((uintptr_t)data, len);
-}
+    dsb();
 
-bool nand_write_page_raw(const uint32_t page, const void *data, size_t len)
-{
-    io_write8(NAND_BASE + NAND_CMD, 0x00);
-    io_write8(NAND_BASE + NAND_CMD, 0x80);
-    io_write8(NAND_BASE + NAND_ADDR, 0);
-    io_write8(NAND_BASE + NAND_ADDR, page);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 8);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 16);
-    dcache_clean_range((uintptr_t)data, len);
-    nand_wait_busy();
-
-    io_write32(dma->base + DMA_SRCADDR, (uintptr_t)data);
-    io_write32(dma->base + DMA_DSTADDR, NAND_BASE + NAND_DATA);
-    io_write16(dma->base + DMA_LENGTH, len - 1);
-    io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_DSTIOSIZE8 |
-            DMA_MODE_DSTNOINC | DMA_MODE_SRCIOSIZE64);
-    while (io_read32(dma->base + DMA_MODE) & DMA_MODE_BUSY)
-        ;
-    nand_wait_busy();
-
-    io_write8(NAND_BASE + NAND_CMD, 0x10);
-
-    nand_wait_busy();
-    io_write8(NAND_BASE + NAND_CMD, 0x70);
-    int status = io_read8(NAND_BASE + NAND_DATA);
-    if (status & 1) {
-        return false;
-    }
-
-    return true;
-}
-
-int nand_read_page(const uint32_t page, void *data)
-{
-    io_write8(NAND_BASE + NAND_CMD, 0x50);
-    io_write8(NAND_BASE + NAND_ADDR, 8);
-    io_write8(NAND_BASE + NAND_ADDR, page);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 8);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 16);
-    nand_wait_busy();
-
-    uint64_t ecc = nand_read_ecc();
-    io_setbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_ECCRST);
-
-    io_write8(NAND_BASE + NAND_CMD, 0x00);
-    io_write8(NAND_BASE + NAND_ADDR, 0);
-    io_write8(NAND_BASE + NAND_ADDR, page);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 8);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 16);
-    nand_wait_busy();
-
-    io_write64(MCUS_BASE + MCUS_NFORGECCL, ecc);
-    io_write32(dma->base + DMA_SRCADDR, NAND_BASE + NAND_DATA);
-    io_write32(dma->base + DMA_DSTADDR, (uintptr_t)data);
-    io_write16(dma->base + DMA_LENGTH, NAND_PAGE_SIZE - 1);
-    io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_DSTIOSIZE64 |
-            DMA_MODE_SRCNOINC | DMA_MODE_SRCIOSIZE8);
-    while (io_read32(dma->base + DMA_MODE) & DMA_MODE_BUSY)
-        ;
-    dcache_inv_range((uintptr_t)data, NAND_PAGE_SIZE);
-
-    uint32_t status;
-    while (!((status = io_read32(MCUS_BASE + MCUS_NFECCSTATUS)) & MCUS_NFECCSTATUS_DECDONE))
-        ;
-    uint64_t syndromes = io_read64(MCUS_BASE + MCUS_NFSYNDROME31);
-
-    if (status & MCUS_NFECCSTATUS_CHECKERROR) {
-        int syn[8], errloc[4];
-        syn[0] = (int) syndromes & 0x1FFF;
-        syn[2] = (int) (syndromes >> 13) & 0x1FFF;
-        syn[4] = (int) (syndromes >> 32) & 0x1FFF;
-        syn[6] = (int) (syndromes >> 45) & 0x1FFF;
-        const int errors = bch_decode_syn(syn, errloc);
-        return bch_correct(errors, errloc, data, NULL);
-    }
-
-    return 0;
-}
-
-bool nand_write_page(const uint32_t page, const void *data)
-{
-    io_write8(NAND_BASE + NAND_CMD, 0x00);
-    io_write8(NAND_BASE + NAND_CMD, 0x80);
-    io_write8(NAND_BASE + NAND_ADDR, 0);
-    io_write8(NAND_BASE + NAND_ADDR, page);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 8);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 16);
-    nand_wait_busy();
-
-    io_setbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_ECCRST);
-
-    dcache_clean_range((uintptr_t)data, NAND_PAGE_SIZE);
-    io_write32(dma->base + DMA_SRCADDR, (uintptr_t)data);
-    io_write32(dma->base + DMA_DSTADDR, NAND_BASE + NAND_DATA);
-    io_write16(dma->base + DMA_LENGTH, NAND_PAGE_SIZE - 1);
-    io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_DSTIOSIZE8 |
-            DMA_MODE_DSTNOINC | DMA_MODE_SRCIOSIZE64);
-    while (io_read32(dma->base + DMA_MODE) & DMA_MODE_BUSY)
-        ;
-    while (!(io_read32(MCUS_BASE + MCUS_NFECCSTATUS) & MCUS_NFECCSTATUS_ENCDONE))
-        ;
-
-    const uint64_t ecc = io_read64(MCUS_BASE + MCUS_NFECCL);
-
-    io_write64(NAND_BASE + NAND_DATA, 0xFFFFFFFFFFFFFFFFULL);
-    io_write64(NAND_BASE + NAND_DATA, ecc ^ XOR_VAL);
-    io_write8(NAND_BASE + NAND_CMD, 0x10);
-    nand_wait_busy();
-
-    io_write8(NAND_BASE + NAND_CMD, 0x70);
-    const int status = io_read8(NAND_BASE + NAND_DATA);
-    if (status & 1) {
-        return false;
-    }
-
-    return true;
-}
-
-int nand_read_oob(const uint32_t page, void *data)
-{
-    io_write8(NAND_BASE + NAND_CMD, 0x50);
-    io_write8(NAND_BASE + NAND_ADDR, 0);
-    io_write8(NAND_BASE + NAND_ADDR, page);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 8);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 16);
-    nand_wait_busy();
-
-    uint64_t oob = ~io_read64(MCUS_BASE + NAND_DATA);
-    const int errors = secded_decode(&oob);
-    if (errors < 0) {
-        return -1;
-    }
-
-    *(uint64_t *) data = secded_extract_data(oob);
-
-    return errors;
-}
-
-bool nand_write_oob(const uint32_t page, const void *data)
-{
-    io_write8(NAND_BASE + NAND_CMD, 0x50);
-    io_write8(NAND_BASE + NAND_CMD, 0x80);
-    io_write8(NAND_BASE + NAND_ADDR, 0);
-    io_write8(NAND_BASE + NAND_ADDR, page);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 8);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 16);
-    nand_wait_busy();
-
-    uint64_t oob = ~secded_encode(*(uint64_t *)data);
-    io_write64(NAND_BASE + NAND_DATA, oob);
-    io_write8(NAND_BASE + NAND_CMD, 0x10);
-
-    nand_wait_busy();
-
-    io_write8(NAND_BASE + NAND_CMD, 0x70);
-    int status = io_read8(NAND_BASE + NAND_DATA);
-    if (status & 1) {
-        return false;
-    }
-
-    return true;
-}
-
-bool nand_erase_block(const uint32_t block)
-{
-    const uint32_t page = block * NAND_BLOCK_PAGES;
-
-    io_write8(NAND_BASE + NAND_CMD, 0x60);
-    io_write8(NAND_BASE + NAND_ADDR, page);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 8);
-    io_write8(NAND_BASE + NAND_ADDR, page >> 16);
-    io_write8(NAND_BASE + NAND_CMD, 0xD0);
-    nand_wait_busy();
-
-    io_write8(NAND_BASE + NAND_CMD, 0x70);
-    const int status = io_read8(NAND_BASE + NAND_DATA);
-    if (status & 1) {
-        return false;
-    }
     return true;
 }

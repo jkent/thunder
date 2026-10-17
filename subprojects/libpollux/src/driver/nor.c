@@ -55,8 +55,8 @@ static bool nor_wait_busy(const int num, const uint32_t timeout)
 
 void nor_init(void)
 {
-    io_clrsetbits32(MCUS_BASE + MCUS_TIMESACCL, 0xf << 0, 0xf << 0); // TSACC0 = 16
-    io_clrsetbits32(MCUS_BASE + MCUS_TIMESACCL, 0xf << 4, 0xf << 4); // TSACC1 = 16
+    io_clrsetbits32(MCUS_BASE + MCUS_TSACCL, 0xf << 0, 0xf << 0); // TSACC0 = 16
+    io_clrsetbits32(MCUS_BASE + MCUS_TSACCL, 0xf << 4, 0xf << 4); // TSACC1 = 16
 
     for (int num = 0; num < 2; num++) {
         const uint16_t chip_id = nor_chip_detect(num);

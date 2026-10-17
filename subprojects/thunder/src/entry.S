@@ -135,10 +135,7 @@ FUNC _start
     clear_bss
     clear_faults
     setup_stacks
-
-    ldr     r0, =icache_enable
-    blx     r0
-
+    bl      icache_enable
     call_constructors
 
     bl      _init

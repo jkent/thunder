@@ -7,7 +7,7 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
-if [ "$1" == "thunder" ]; then
+if [ "$1" = "thunder" ]; then
     ./build.sh $1 || exit 1
 fi
 

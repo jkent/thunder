@@ -642,19 +642,26 @@ void udc_ep0_xfer(void *buf, size_t length)
 void udc_ep_stall(int ep, bool stall)
 {
     int ep_idx = USB_EP_GET_IDX(ep);
-    if (ep_idx < 1 || ep_idx >= EP_COUNT) {
+    if (ep_idx >= EP_COUNT) {
         return;
     }
 
     IRQN_CRITICAL_BEGIN(IRQN_UDC);
 
-    io_write16(UDC_BASE + UDC_IR, ep_idx);
-    if (stall) {
-        io_setbits16(UDC_BASE + UDC_ECR, UDC_ECR_ESS);
+    if (ep_idx == 0) {
+        if (stall) {
+            io_setbits16(UDC_BASE + UDC_EP0CR, UDC_EP0CR_ESS);
+            io_setbits16(UDC_BASE + UDC_EIER, BIT(ep_idx));
+        }
     } else {
-        io_clrsetbits16(UDC_BASE + UDC_ECR, UDC_ECR_ESS, UDC_ECR_FLUSH);
-        io_write16(UDC_BASE + UDC_ESR, UDC_ESR_FSC | UDC_ESR_FFS);
-        io_write16(UDC_BASE + UDC_EIR, BIT(ep_idx));
+        io_write16(UDC_BASE + UDC_IR, ep_idx);
+        if (stall) {
+            io_setbits16(UDC_BASE + UDC_ECR, UDC_ECR_ESS);
+        } else {
+            io_clrsetbits16(UDC_BASE + UDC_ECR, UDC_ECR_ESS, UDC_ECR_FLUSH);
+            io_write16(UDC_BASE + UDC_ESR, UDC_ESR_FSC | UDC_ESR_FFS);
+            io_write16(UDC_BASE + UDC_EIR, BIT(ep_idx));
+        }
     }
 
     IRQN_CRITICAL_END(IRQN_UDC);

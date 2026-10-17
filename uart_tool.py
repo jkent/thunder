@@ -22,7 +22,6 @@ class Progress:
     def __init__(self, total):
         self._total =  total or 1
         self._value = 0
-        self._abort = False
     def __enter__(self):
         return self
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -37,9 +36,6 @@ class Progress:
         bar = '#' * (percent // 2) + '-' * (50 - (percent // 2))
         stderr.write(f'\r[{bar}] {percent: 3d}%')
         stderr.flush()
-    def set(self, value):
-        self._value = value
-        self.update()
     def add(self, increment):
         self._value += increment
         self.update()

@@ -36,7 +36,7 @@ uint32_t timer_get_us(void)
 void udelay(const uint32_t us)
 {
     uint32_t expiry = timer_get_us() + us;
-    while ((int32_t)(expiry - timer_get_us()) > 0)
+    while ((int32_t)(expiry - timer_get_us()) >= 0)
         ;
 }
 

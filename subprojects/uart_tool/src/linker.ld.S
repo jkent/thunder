@@ -89,6 +89,8 @@ SECTIONS
         . += 64K;
         __vectors_end = .;
     } >ram AT>ram :data
+
+    __arm32_tls_tcb_offset = 0;
 }
 
 ASSERT(__init_end - __init_start <= 512, "init overflowed");

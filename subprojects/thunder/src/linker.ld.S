@@ -98,4 +98,6 @@ SECTIONS
         . += 64K;
         __vectors_end = .;
     } >ram AT>ram :data
+
+    __arm32_tls_tcb_offset = 0;
 }
