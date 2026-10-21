@@ -19,7 +19,7 @@
             <option name="compilerInfoSelection" value="HOST" />
             <option name="setupOptions">
               <list>
-                <option value="--cross-file=arm-none-eabi.txt" />
+                <option value="--cross-file=subprojects/thunder/toolchain.txt" />
               </list>
             </option>
           </MesonProfile>

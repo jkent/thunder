@@ -64,13 +64,13 @@ static void reg_write(uint8_t reg, uint8_t value)
 
 const display_t *display_init(void)
 {
-    io_write32(ALIVE_BASE + ALIVE_PWRGATEREG, ALIVE_PWRGATEREG_NPOWERGATING);
-    io_write32(ALIVE_BASE + ALIVE_GPIOSETREG, 0);
-    io_write32(ALIVE_BASE + ALIVE_GPIORSTREG, BIT(5));
+    io_write32(ALIVE_BASE + ALIVE_PWRGATE, ALIVE_PWRGATE_NPOWERGATING);
+    io_write32(ALIVE_BASE + ALIVE_GPIOSET, 0);
+    io_write32(ALIVE_BASE + ALIVE_GPIORST, BIT(5));
     udelay(10);
-    io_write32(ALIVE_BASE + ALIVE_GPIORSTREG, 0);
-    io_write32(ALIVE_BASE + ALIVE_GPIOSETREG, BIT(5));
-    io_write32(ALIVE_BASE + ALIVE_PWRGATEREG, 0);
+    io_write32(ALIVE_BASE + ALIVE_GPIORST, 0);
+    io_write32(ALIVE_BASE + ALIVE_GPIOSET, BIT(5));
+    io_write32(ALIVE_BASE + ALIVE_PWRGATE, 0);
     udelay(10);
 
     if (reg_read(REG_CHIPID) != CHIPID) {

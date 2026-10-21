@@ -73,7 +73,7 @@ bool gpio_get_level(uint8_t gpio)
     uint8_t gpio32 = gpio & 0x1F;
 
     if ((gpio & 0xE0) == GPIOALIVE) {
-        return !!(io_read32(ALIVE_BASE + ALIVE_GPIOREADREG) & BIT(gpio32));
+        return !!(io_read32(ALIVE_BASE + ALIVE_GPIOREAD) & BIT(gpio32));
     }
 
     if (gpio >= 96) {
@@ -95,15 +95,15 @@ void gpio_set_level(uint8_t gpio, bool level)
         base = GPIOA_BASE + ((gpio >> 5) * 0x40);
         break;
     case GPIOALIVE:
-        io_write32(ALIVE_BASE + ALIVE_PWRGATEREG, ALIVE_PWRGATEREG_NPOWERGATING);
+        io_write32(ALIVE_BASE + ALIVE_PWRGATE, ALIVE_PWRGATE_NPOWERGATING);
         if (level) {
-            io_write32(ALIVE_BASE + ALIVE_GPIORSTREG, 0);
-            io_write32(ALIVE_BASE + ALIVE_GPIOSETREG, BIT(gpio32));
+            io_write32(ALIVE_BASE + ALIVE_GPIORST, 0);
+            io_write32(ALIVE_BASE + ALIVE_GPIOSET, BIT(gpio32));
         } else {
-            io_write32(ALIVE_BASE + ALIVE_GPIOSETREG, 0);
-            io_write32(ALIVE_BASE + ALIVE_GPIORSTREG, BIT(gpio32));
+            io_write32(ALIVE_BASE + ALIVE_GPIOSET, 0);
+            io_write32(ALIVE_BASE + ALIVE_GPIORST, BIT(gpio32));
         }
-        io_write32(ALIVE_BASE + ALIVE_PWRGATEREG, 0);
+        io_write32(ALIVE_BASE + ALIVE_PWRGATE, 0);
         return;
     default:
         return;
