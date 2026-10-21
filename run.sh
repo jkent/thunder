@@ -25,7 +25,7 @@ fi
 
 if lsusb -d 0403:7BAD > /dev/null; then
     pip install asyncclick libusb1
-    ./thunder.py load mem "$binary"
+    ./thunder.py mem load "$binary"
     ./thunder.py run
 else
     pip install pyserial

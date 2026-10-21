@@ -44,14 +44,17 @@ enum {
 
 enum {
     USB_VREQ_CMD_RUN,
+    USB_VREQ_CMD_NAND_RESCAN,
     USB_VREQ_CMD_NAND_RAW_PAGE_WRITE,
     USB_VREQ_CMD_NAND_RAW_PAGE_READ,
+    USB_VREQ_CMD_NAND_ERASE_BLOCK,
+    USB_VREQ_CMD_NAND_MARK_OKAY,
 };
 
 enum {
     USB_VREQ_GETSET_CMDLINE,
-    USB_VREQ_GET_NANDID,
-    USB_VREQ_GET_NANDINFO,
+    USB_VREQ_GET_NAND_STATUS,
+    USB_VREQ_GET_NAND_INFO,
 };
 
 typedef struct data_mem_info data_mem_info_t;
@@ -60,11 +63,13 @@ struct data_mem_info {
     size_t length;
 };
 
-typedef struct cmd_nand_page_info cmd_nand_page_info_t;
-struct cmd_nand_page_info {
+typedef struct cmd_nand_info cmd_nand_info_t;
+struct cmd_nand_info {
     uintptr_t base;
-    int bank;
-    int page;
+    int chip_num;
+    int row;
+    int col;
+    int length;
     int count;
 };
 
@@ -314,21 +319,65 @@ static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
         }
         break;
 
-    case USB_VREQ_CMD_NAND_RAW_PAGE_READ:
+    case USB_VREQ_CMD_NAND_RAW_PAGE_WRITE:
         {
-            cmd_nand_page_info_t *info = xfer->buf;
-            const nand_chip_t *chip = nand_info(info->bank);
+            cmd_nand_info_t *info = xfer->buf;
+            const nand_chip_t *chip = nand_info(info->chip_num);
             if (!chip) {
                 return;
             }
-            if (nand_acquire(info->bank, KTICK_MAX)) {
-                size_t length = chip->page_size + chip->spare_size;
+            if (nand_acquire(info->chip_num, KTICK_MAX)) {
                 for (int i = 0; i < info->count; i++) {
-                    void *buf = (void *)info->base + (length * i);
-                    nand_read_page_raw(info->page + i, 0, buf, length);
+                    void *buf = (void *) info->base + (info->length * i);
+                    if (!nand_write_page_raw(info->row + i, info->col, buf, info->length)) {
+                        break;
+                    }
                 }
                 nand_release();
             }
+        }
+        break;
+
+    case USB_VREQ_CMD_NAND_RAW_PAGE_READ:
+        {
+            cmd_nand_info_t *info = xfer->buf;
+            const nand_chip_t *chip = nand_info(info->chip_num);
+            if (!chip) {
+                return;
+            }
+            if (nand_acquire(info->chip_num, KTICK_MAX)) {
+                for (int i = 0; i < info->count; i++) {
+                    void *buf = (void *) info->base + (info->length * i);
+                    nand_read_page_raw(info->row + i, info->col, buf, info->length);
+                }
+                nand_release();
+            }
+        }
+        break;
+
+    case USB_VREQ_CMD_NAND_ERASE_BLOCK:
+        {
+            cmd_nand_info_t *info = xfer->buf;
+            const nand_chip_t *chip = nand_info(info->chip_num);
+            if (!chip) {
+                return;
+            }
+            if (nand_acquire(info->chip_num, KTICK_MAX)) {
+                nand_erase_block(info->row);
+                nand_release();
+            }
+        }
+        break;
+
+    case USB_VREQ_CMD_NAND_MARK_OKAY:
+        {
+            cmd_nand_info_t *info = xfer->buf;
+            const nand_chip_t *chip = nand_info(info->chip_num);
+            if (!chip) {
+                return;
+            }
+            int block = info->row / chip->pages_per_block;
+            chip->bad_blocks[block / 8] &= ~BIT(block % 8);
         }
         break;
 
@@ -341,9 +390,9 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
 {
     static union {
         uintptr_t address;
-        uint64_t nand_id;
+        int16_t nand_status;
         data_mem_info_t data_mem_info;
-        cmd_nand_page_info_t cmd_nand_page_info;
+        cmd_nand_info_t cmd_nand_page_info;
     } u;
 
     if (setup->RequestType.recipient != USB_REQTYPE_RECIPIENT_DEVICE) {
@@ -391,7 +440,17 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
             udc_ep_enqueue(0, &xfer_ep0);
             return true;
 
+        case USB_VREQ_CMD_NAND_RESCAN:
+            if (setup->wLength != 0) {
+                return false;
+            }
+            nand_rescan(setup->wIndex);
+            return true;
+
+        case USB_VREQ_CMD_NAND_RAW_PAGE_WRITE:
         case USB_VREQ_CMD_NAND_RAW_PAGE_READ:
+        case USB_VREQ_CMD_NAND_ERASE_BLOCK:
+        case USB_VREQ_CMD_NAND_MARK_OKAY:
             if (setup->wLength != sizeof(u.cmd_nand_page_info)) {
                 return false;
             }
@@ -418,17 +477,20 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
             udc_ep0_xfer(cmdline, cmdline ? MIN(setup->wLength, strlen(cmdline)) : 0);
             return true;
 
-        case USB_VREQ_GET_NANDID:
+        case USB_VREQ_GET_NAND_STATUS:
             {
-                const nand_chip_t *chip = nand_info(setup->wIndex);
-                u.nand_id = chip ? chip->id : 0;
-                udc_ep0_xfer(&u.nand_id, MIN(setup->wLength, sizeof(u.nand_id)));
+                u.nand_status = -1;
+                if (nand_acquire(setup->wIndex, KTICK_MAX)) {
+                    u.nand_status = nand_status();
+                    nand_release();
+                }
+                udc_ep0_xfer(&u.nand_status, MIN(setup->wLength, sizeof(u.nand_status)));
                 nand_release();
                 return true;
             }
             break;
 
-        case USB_VREQ_GET_NANDINFO:
+        case USB_VREQ_GET_NAND_INFO:
             {
                 const nand_chip_t *chip = nand_info(setup->wIndex);
                 if (chip) {

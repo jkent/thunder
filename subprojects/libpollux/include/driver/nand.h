@@ -21,14 +21,18 @@ struct nand_chip {
     uint16_t pages_per_block;
     uint16_t page_size;
     uint16_t spare_size;
-    uint8_t bank;
-    uint8_t rows;
-    uint8_t columns;
+    uint8_t chip_num;
+    uint8_t row_cycles;
+    uint8_t column_cycles;
+    bool argument_error;
 };
 
 void nand_init(void);
-bool nand_acquire(int bank, ktick_t ticks);
+bool nand_acquire(int chip_num, ktick_t ticks);
 void nand_release(void);
-bool nand_rescan(int bank);
-const nand_chip_t *nand_info(int bank);
-bool nand_read_page_raw(int row, int col, void *data, size_t len);
+bool nand_rescan(int chip_num);
+const nand_chip_t *nand_info(int chip_num);
+bool nand_read_page_raw(int row, int col, void *data, size_t length);
+uint8_t nand_status(void);
+bool nand_erase_block(int row);
+bool nand_write_page_raw(int row, int col, const void *data, size_t length);
