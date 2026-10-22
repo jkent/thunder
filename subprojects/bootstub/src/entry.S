@@ -17,10 +17,6 @@
     .arm
 
 FUNC _start
-    b       begin
-wBinarySize:
-    .word   __binary_end
-begin:
     /* switch to SVC mode with IRQs and FIQs disabled */
     msr     cpsr, #(MODE_SVC | CPSR_I | CPSR_F)
 
@@ -28,7 +24,7 @@ begin:
     mov     r0, #0x00050000
     mcr     p15, 0, r0, c1, c0, 0
 
-    /* detect SIZE and store base */
+    /* detect DRAM size and store in r7 */
     ldr     r0, =MCUY_BASE
     ldr     r0, [r0, #MCUY_CFG]
     and     r1, r0, #3
@@ -37,11 +33,9 @@ begin:
     addeq   r1, #1
     mov     r0, #BIT(3)
     lsl     r7, r0, r1
-    sub     r7, #(1 << 20)
 
     /* setup SVC stack, invalid if we're running from NOR */
-    ldr     r0, =__stack
-    add     sp, r0, r7
+    ldr     sp, =__stack
 
     /* switch to Thumb */
     adr     r0, 1f + 1
@@ -60,64 +54,55 @@ begin:
 
     /* detect NOR and jump into early.S */
     mov     r0, #0
+    ldr     r2, [r0]
     str     r0, [r0]
     ldr     r1, [r0]
+    str     r2, [r0]
     cmp     r0, r1
     beq     1f
-    bl      _nor_boot
+    bl      early_nor_boot
 
-1:  /* self-relocate and end address in r5 */
-    ldr     r6, =DMA0_BASE
-    mov     r0, #0
-    mov     r1, r7
-    ldr     r5, [r6, #DMA_DSTADDR]
-    add     r5, r7
-1:  ldmia   r0!, {r3, r4}
-    stmia   r1!, {r3, r4}
-    cmp     r1, r5
-    blo     1b
-
-    /* jump to relocation */
-    adr     r0, 1f
-    add     r0, #5
-1:  add     r0, r7
-    bx      r0
+1:  /* get end address and store in r6 */
+    ldr     r0, =DMA0_BASE
+    ldr     r6, [r0, #DMA_DSTADDR]
 
     /* check if we're UART or NAND boot */
-    ldr     r6, =MCUS_BASE
-    ldr     r0, [r6, #MCUS_NFCONTROL]
-    ldr     r1, =MCUS_NFCONTROL_NFBOOTENB
+    ldr     r5, =MCUS_BASE
+    ldr     r0, [r5, #MCUS_NFCONTROL]
+    mov     r1, #MCUS_NFCONTROL_NFBOOTENB
     tst     r0, r1
     beq     uart_boot
 
 nand_boot:
     mov     r0, #1
-    ldr     r1, [r7, #wBinarySize - _start]
-    add     r1, r7
-1:  cmp     r5, r1
-    bhs     1f
+    lsl     r1, r0, #14
+    mov     r4, #0xAC
+    lsl     r4, #24 /* NAND_BASE */
+1:  cmp     r1, r6
+    blo     1f
     bl      nand_read_page
     add     r0, #1
     b       1b
 
 1:  /* jump into early.S */
-    b       _early
+    bl      early_nand_boot
 
 uart_boot:
-    /* enable TX and RX */
-    ldr     r6, =GPIOA_BASE
-    ldr     r1, =(1 << 16)
-    str     r1, [r6, #GPIO_ALTFNL]
-    ldr     r6, =UART0_BASE
+    /* enable TX andf RX */
+    ldr     r5, =GPIOA_BASE
+    mov     r1, #1
+    lsl     r1, #16
+    str     r1, [r5, #GPIO_ALTFNL]
+    ldr     r5, =UART0_BASE
     ldr     r1, =UART_UCON_TRANSMODE_INTPOLL | UART_UCON_RECVMODE_INTPOLL
-    strh    r1, [r6, #UART_UCON]
+    strh    r1, [r5, #UART_UCON]
 
     mov     r0, #'U'
     bl      early_putc
 
     /* switch to 115200 baud */
     mov     r0, #1
-    str     r0, [r6, #UART_BRD]
+    str     r0, [r5, #UART_BRD]
 
 uart_loop:
     bl      early_getc
@@ -125,15 +110,15 @@ uart_loop:
     /* command to switch to 1.5 megabaud */
     cmp     r0, #'+'
     bne     1f
-    ldr     r1, =0x70
-    str     r1, [r6, #UART_CLKGEN]
+    mov     r0, #0x70
+    str     r0, [r5, #UART_CLKGEN]
     b       uart_loop
 
 1:  /* command to switch to 115200 baud */
     cmp     r0, #'-'
     bne     1f
-    ldr     r1, =0x272
-    str     r1, [r6, #UART_CLKGEN]
+    ldr     r0, =0x272
+    str     r0, [r5, #UART_CLKGEN]
     b       uart_loop
 
 1:  /* command to query ok */
@@ -147,158 +132,209 @@ uart_loop:
     cmp     r0, #'c'
     bne     1f
     bl      early_get16
-    mov     r3, r5
-    add     r3, r0
-    add     r3, #1
+    add     r0, #1
+    add     r1, r0, r6
+    mov     r2, r6
+    mov     r3, r0
 2:  bl      early_getc
-    strb    r0, [r5]
-    add     r5, #1
-    cmp     r5, r3
+    strb    r0, [r6]
+    add     r6, #1
+    cmp     r6, r1
     blo     2b
-    b     uart_loop
+
+    mov     r0, r2
+    mov     r1, r3
+    bl      early_crc32
+    bl      early_putc
+    lsr     r0, #8
+    bl      early_putc
+    lsr     r0, #8
+    bl      early_putc
+    lsr     r0, #8
+    bl      early_putc
+
+    b       uart_loop
 
 1:  /* command to exit loop and run */
     cmp     r0, #'r'
     bne     uart_loop
 
     /* jump into early.S */
-    b       _early
+    bl      early_uart_boot
 END_FUNC _start
 
 FUNC early_getc
-/*
-    Inputs:
-        r6 : UART_BASE
-    Outputs:
-        r0 : rx byte
-    Clobbers:
-        None
+/* Blocking read character from UART
+
+Inputs:
+    r5 : UART_BASE
+Outputs:
+    r0 : rx byte
+Clobbers:
+    None
 */
-    push    {r4-r5, lr}
-    ldr     r4, =UART_TRSTATUS_RXREADY
-1:  ldr     r5, [r6, #UART_TRSTATUS]
-    tst     r4, r5
+    push    {r1-r2, lr}
+    mov     r1, #UART_TRSTATUS_RXREADY
+1:  ldr     r2, [r5, #UART_TRSTATUS]
+    tst     r1, r2
     beq     1b
-    mov     r4, #UART_RHB
-    ldrb    r0, [r6, r4]
-    pop     {r4-r5, pc}
+    ldrb    r0, [r5, #UART_RHB]
+    pop     {r1-r2, pc}
 END_FUNC early_getc
 
 FUNC early_putc
-/*
-    Inputs:
-        r0 : tx byte
-        r6 : UART_BASE
-    Outputs:
-        None
-    Clobbers:
-        None
+/* Blocking write character to UART
+
+Inputs:
+    r0 : tx byte
+    r5 : UART_BASE
+Outputs:
+    None
+Clobbers:
+    None
 */
-    push    {r4-r5, lr}
-    strb    r0, [r6, #UART_THB]
-    ldr     r4, =UART_TRSTATUS_TXDONE
-1:  ldr     r5, [r6, #UART_TRSTATUS]
-    tst     r4, r5
+    push    {r1-r2, lr}
+    strb    r0, [r5, #UART_THB]
+    mov     r1, #UART_TRSTATUS_TXDONE
+1:  ldr     r2, [r5, #UART_TRSTATUS]
+    tst     r1, r2
     beq     1b
-    pop     {r4-r5, pc}
+    pop     {r1-r2, pc}
 END_FUNC early_putc
 
 LOCAL_FUNC early_get16
-/*
-    Inputs:
-        r6 : UART_BASE
-    Outputs:
-        r0
-    Clobbers:
-        None
+/* Blocking read u16le from UART
+
+Inputs:
+    r5 : UART_BASE
+Outputs:
+    r0 : value
+Clobbers:
+    None
 */
-    push    {r4, lr}
+    push    {r1, lr}
     bl      early_getc
-    mov     r4, r0
+    mov     r1, r0
     bl      early_getc
     lsl     r0, #8
-    orr     r0, r4
-    pop     {r4, pc}
+    orr     r0, r1
+    pop     {r1, pc}
 END_FUNC early_get16
 
 LOCAL_FUNC nand_wait_ready
-/*
-    Inputs:
-        r4 : MCUS_BASE
-    Outputs:
-        None
-    Clobbers:
-        r0-r1
-*/
-    push    {r6, lr}
+/* Wait until NAND is ready
 
+Inputs:
+    r5 : MCUS_BASE
+Outputs:
+    None
+Clobbers:
+    r0-r1
+*/
     /* delay loop */
-    mov     r0, #200
+    mov     r0, #100
 1:  sub     r0, #1
     cmp     r0, #0
     bne     1b
 
     /* wait for ready */
-1:  ldr     r1, [r4, #MCUS_NFCONTROL]
-    ldr     r0, =MCUS_NFCONTROL_RNB
+    mov     r0, #1
+    lsl     r0, #9
+1:  ldr     r1, [r5, #MCUS_NFCONTROL]
     tst     r1, r0
     beq     1b
 
-    pop     {r6, pc}
+    mov     pc, lr
 END_FUNC nand_wait_ready
 
 LOCAL_FUNC nand_read_page
-/*
+/* Read a page from NAND and increment address pointer
+
 Inputs:
     r0 : page number
-    r5 : address ptr
+    r4 : NAND_BASE
+    r5 : MCUS_BASE
+    r6 : address ptr
 Outputs:
-    r5 : address ptr
+    r6 : address ptr
 Clobbers:
-    r2-r4
+    r2-r3
 */
-    push    {r0-r1, r6, lr}
+    push    {r0-r1, lr}
 
-    ldr     r4, =MCUS_BASE
-    ldr     r3, [r4, #MCUS_NFCONTROL]
+    ldr     r3, [r5, #MCUS_NFCONTROL]
 
-    ldr     r6, =NAND_BASE
     mov     r1, #0
-    strb    r1, [r6, #NAND_CMD]
-    strb    r1, [r6, #NAND_ADDR]
+    strb    r1, [r4, #NAND_CMD]
+    strb    r1, [r4, #NAND_ADDR]
     mov     r2, #BIT(4)
     tst     r3, r2
     beq     1f  // is small block?
 
-    strb    r1, [r6, #NAND_ADDR]
+    strb    r1, [r4, #NAND_ADDR]
 
-1:  strb    r0, [r6, #NAND_ADDR]
+1:  strb    r0, [r4, #NAND_ADDR]
     lsr     r0, #8
-    strb    r0, [r6, #NAND_ADDR]
+    strb    r0, [r4, #NAND_ADDR]
     mov     r2, #BIT(3)
     tst     r3, r2
     beq     1f  // no extra row cycle?
 
     lsr     r0, #8
-    strb    r0, [r6, #NAND_ADDR]
+    strb    r0, [r4, #NAND_ADDR]
 
-1:  mov     r2, #BIT(4)
+1:  mov     r2, #BIT(4) // TODO: is this correct? test under unified syntax later
     tst     r3, r2
-    ldr     r3, =0x200
+    mov     r3, #1
+    lsl     r3, #9
     beq     1f  // is small block?
 
-    ldr     r3, =0x800
+    lsl     r3, #4
     mov     r1, #0x30
-    strb    r1, [r6, #NAND_CMD]
+    strb    r1, [r4, #NAND_CMD]
 
 1:  bl      nand_wait_ready
 
-1:  ldr     r1, [r6, #NAND_DATA]
-    str     r1, [r5]
-    add     r5, #4
+1:  ldr     r1, [r4, #NAND_DATA]
+    str     r1, [r6]
+    add     r6, #4
     sub     r3, #4
     cmp     r3, #0
     bne     1b
 
-    pop     {r0-r1, r6, pc}
+    pop     {r0-r1, pc}
 END_FUNC nand_read_page
+
+FUNC early_crc32
+/* CRC32 using 0xEDB88320 polynomial
+
+Inputs:
+    r0 : byte buffer
+    r1 : buffer length
+Outputs:
+    r0 : final value
+Clobbers:
+    r2-r3
+*/
+    push    {r4-r7, lr}
+    mov     r2, #0
+    mvn     r2, r2
+    ldr     r4, =0xEDB88320
+    mov     r7, #1
+1:  cmp     r1, #0
+    beq     4f
+    ldrb    r5, [r0]
+    add     r0, #1
+    eor     r2, r5
+    mov     r6, #8
+2:  lsr     r2, #1
+    bcc     3f
+    eor     r2, r4
+3:  sub     r6, #1
+    bne     2b
+    sub     r1, #1
+    b       1b
+4:  mvn     r0, r2
+    pop     {r4-r7, pc}
+END_FUNC early_crc32
+

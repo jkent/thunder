@@ -47,6 +47,7 @@ SECTIONS
     __rel_dyn_end = __rel_dyn_start + SIZEOF(.rel.dyn);
 
     .got : {
+        *(.got.plt)
         *(.got)
     } >ram AT>ram :text
 

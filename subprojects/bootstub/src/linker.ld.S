@@ -3,19 +3,18 @@
  * SPDX-License-Identifier: MIT
  */
 
-STACK_SIZE = 64K;
+STACK_SIZE = 4K;
 
 ENTRY(_start)
 
 MEMORY
 {
-    ram (rwx) : ORIGIN = 0, LENGTH = 1M
+    ram (rwx) : ORIGIN = 0, LENGTH = 32K
 }
 
 PHDRS {
     text PT_LOAD;
     data PT_LOAD;
-    tls PT_TLS;
 }
 
 SECTIONS
@@ -29,7 +28,6 @@ SECTIONS
     } >ram AT>ram :text
 
     .text : {
-        KEEP(*_early.S.o(.text .text.* .rodata .rodata.*))
         *(.text .text.*)
     } >ram AT>ram :text
 
@@ -42,32 +40,30 @@ SECTIONS
         __init_array_end = .;
     } >ram AT>ram :text
 
+    .reloc : {
+        __rel_dyn_start = .;
+        *(.rel.dyn)
+        __rel_dyn_end = .;
+    } >ram AT>ram :text
+
+    .got : {
+        *(.got.plt)
+        *(.got)
+    } >ram AT>ram :text
+
     .data : {
         *(.data .data.*)
+        *(.tdata .tdata.*)
+        . = ORIGIN(ram) + 16K;
+        __binary_end = .;
     } >ram AT>ram :data
 
-    .tdata : {
-        __tls_first = .;
-        __tdata_start = .;
-        __tdata_source = .;
-        *(.tdata .tdata.*)
-        __tdata_end = .;
-        __binary_end = .;
-    } >ram AT>ram :data :tls
-
-    .tbss (NOLOAD) : {
-        . = ALIGN(8);
-        __bss_start = .;
-        __tbss_start = .;
-        *(.tbss .tbss.*)
-        *(.tcommon)
-        . = ALIGN(8);
-        __tbss_end = .;
-    } >ram AT>ram :data :tls
-
     .bss (NOLOAD) : {
+        __bss_start = .;
         *(.bss .bss.*)
         *(COMMON)
+        *(.tbss .tbss.*)
+        *(.tcommon)
         . = ALIGN(8);
         __bss_end = .;
     } >ram AT>ram :data
@@ -78,19 +74,11 @@ SECTIONS
         __stack = .;
     } >ram AT>ram :data
 
-    .heap (NOLOAD) : {
-        __heap_start = .;
-        . = ORIGIN(ram) + LENGTH(ram) - 64K;
-        __heap_end = .;
-    } >ram AT>ram :data
-
-    .vectors (NOLOAD) : {
-        __vectors_start = .;
-        . += 64K;
-        __vectors_end = .;
-    } >ram AT>ram :data
-
     __arm32_tls_tcb_offset = 0;
+
+    /DISCARD/ (NOLOAD) :  {
+        *(.dynamic)
+    }
 }
 
 ASSERT(__init_end - __init_start <= 512, "init overflowed");

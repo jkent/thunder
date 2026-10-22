@@ -9,6 +9,7 @@ from itertools import batched
 from pathlib import Path
 from sys import exit, stderr
 from time import sleep
+from zlib import crc32
 
 from serial import Serial
 
@@ -137,7 +138,9 @@ class UartBoot:
                 self.sp.write(b'c' + (len(chunk) - 1).to_bytes(2, 'little'))
                 for sector in batched(chunk, 512):
                     self.sp.write(sector)
-                self.query_ok()
+                remote_crc32 = int.from_bytes(self.sp.read(4), 'little')
+                if remote_crc32 != crc32(chunk):
+                    raise CommunicationError
 
         if self.sp.baudrate != 115200:
             self.set_baudrate(115200)
