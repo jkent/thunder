@@ -13,6 +13,7 @@
 #include "mach/uart.h"
 
 
+    .syntax unified
     .text
     .arm
 
@@ -44,16 +45,16 @@ FUNC _start
 
     /* latch power */
     ldr     r0, =ALIVE_BASE
-    mov     r1, #ALIVE_PWRGATE_NPOWERGATING
+    movs    r1, #ALIVE_PWRGATE_NPOWERGATING
     str     r1, [r0, #ALIVE_PWRGATE]
-    mov     r3, #0
+    movs    r3, #0
     str     r3, [r0, #ALIVE_GPIORST]
-    mov     r2, #ALIVE_GPIO_VDDPWRON
+    movs    r2, #ALIVE_GPIO_VDDPWRON
     str     r2, [r0, #ALIVE_GPIOSET]
     str     r3, [r0, #ALIVE_PWRGATE]
 
     /* detect NOR and jump into early.S */
-    mov     r0, #0
+    movs    r0, #0
     ldr     r2, [r0]
     str     r0, [r0]
     ldr     r1, [r0]
@@ -69,19 +70,19 @@ FUNC _start
     /* check if we're UART or NAND boot */
     ldr     r5, =MCUS_BASE
     ldr     r0, [r5, #MCUS_NFCONTROL]
-    mov     r1, #MCUS_NFCONTROL_NFBOOTENB
+    movs    r1, #MCUS_NFCONTROL_NFBOOTENB
     tst     r0, r1
     beq     uart_boot
 
 nand_boot:
-    mov     r0, #1
-    lsl     r1, r0, #14
-    mov     r4, #0xAC
-    lsl     r4, #24 /* NAND_BASE */
+    movs    r0, #1
+    lsls    r1, r0, #14
+    movs    r4, #0xAC
+    lsls    r4, #24 /* NAND_BASE */
 1:  cmp     r1, r6
     blo     1f
     bl      nand_read_page
-    add     r0, #1
+    adds    r0, #1
     b       1b
 
 1:  /* jump into early.S */
@@ -90,18 +91,18 @@ nand_boot:
 uart_boot:
     /* enable TX andf RX */
     ldr     r5, =GPIOA_BASE
-    mov     r1, #1
-    lsl     r1, #16
+    movs    r1, #1
+    lsls    r1, #16
     str     r1, [r5, #GPIO_ALTFNL]
     ldr     r5, =UART0_BASE
     ldr     r1, =UART_UCON_TRANSMODE_INTPOLL | UART_UCON_RECVMODE_INTPOLL
     strh    r1, [r5, #UART_UCON]
 
-    mov     r0, #'U'
+    movs    r0, #'U'
     bl      early_putc
 
     /* switch to 115200 baud */
-    mov     r0, #1
+    movs    r0, #1
     str     r0, [r5, #UART_BRD]
 
 uart_loop:
@@ -110,7 +111,7 @@ uart_loop:
     /* command to switch to 1.5 megabaud */
     cmp     r0, #'+'
     bne     1f
-    mov     r0, #0x70
+    movs    r0, #0x70
     str     r0, [r5, #UART_CLKGEN]
     b       uart_loop
 
@@ -124,7 +125,7 @@ uart_loop:
 1:  /* command to query ok */
     cmp     r0, #'?'
     bne     1f
-    mov     r0, #'!'
+    movs    r0, #'!'
     bl      early_putc
     b       uart_loop
 
@@ -132,28 +133,34 @@ uart_loop:
     cmp     r0, #'c'
     bne     1f
     bl      early_get16
-    add     r0, #1
-    add     r1, r0, r6
-    mov     r2, r6
-    mov     r3, r0
+    adds    r0, #1
+    adds    r1, r0, r6
+    movs    r2, r6
+    movs    r3, r0
 2:  bl      early_getc
     strb    r0, [r6]
-    add     r6, #1
+    adds    r6, #1
     cmp     r6, r1
     blo     2b
 
-    mov     r0, r2
-    mov     r1, r3
+    movs    r0, r2
+    movs    r1, r3
+    movs    r2, #0
     bl      early_crc32
     bl      early_putc
-    lsr     r0, #8
+    lsrs    r0, #8
     bl      early_putc
-    lsr     r0, #8
+    lsrs    r0, #8
     bl      early_putc
-    lsr     r0, #8
+    lsrs    r0, #8
     bl      early_putc
 
     b       uart_loop
+
+1:  /* command to boot nand */
+    cmp     r0, #'n'
+    bne     1f
+    b       nand_boot
 
 1:  /* command to exit loop and run */
     cmp     r0, #'r'
@@ -174,7 +181,7 @@ Clobbers:
     None
 */
     push    {r1-r2, lr}
-    mov     r1, #UART_TRSTATUS_RXREADY
+    movs    r1, #UART_TRSTATUS_RXREADY
 1:  ldr     r2, [r5, #UART_TRSTATUS]
     tst     r1, r2
     beq     1b
@@ -195,7 +202,7 @@ Clobbers:
 */
     push    {r1-r2, lr}
     strb    r0, [r5, #UART_THB]
-    mov     r1, #UART_TRSTATUS_TXDONE
+    movs    r1, #UART_TRSTATUS_TXDONE
 1:  ldr     r2, [r5, #UART_TRSTATUS]
     tst     r1, r2
     beq     1b
@@ -214,10 +221,10 @@ Clobbers:
 */
     push    {r1, lr}
     bl      early_getc
-    mov     r1, r0
+    movs    r1, r0
     bl      early_getc
-    lsl     r0, #8
-    orr     r0, r1
+    lsls    r0, #8
+    orrs    r0, r1
     pop     {r1, pc}
 END_FUNC early_get16
 
@@ -232,14 +239,13 @@ Clobbers:
     r0-r1
 */
     /* delay loop */
-    mov     r0, #100
-1:  sub     r0, #1
-    cmp     r0, #0
+    movs    r0, #100
+1:  subs    r0, #1
     bne     1b
 
     /* wait for ready */
-    mov     r0, #1
-    lsl     r0, #9
+    movs    r0, #1
+    lsls    r0, #9
 1:  ldr     r1, [r5, #MCUS_NFCONTROL]
     tst     r1, r0
     beq     1b
@@ -264,42 +270,41 @@ Clobbers:
 
     ldr     r3, [r5, #MCUS_NFCONTROL]
 
-    mov     r1, #0
+    movs    r1, #0
     strb    r1, [r4, #NAND_CMD]
     strb    r1, [r4, #NAND_ADDR]
-    mov     r2, #BIT(4)
+    movs    r2, #BIT(4)
     tst     r3, r2
     beq     1f  // is small block?
 
     strb    r1, [r4, #NAND_ADDR]
 
 1:  strb    r0, [r4, #NAND_ADDR]
-    lsr     r0, #8
+    lsrs    r0, #8
     strb    r0, [r4, #NAND_ADDR]
-    mov     r2, #BIT(3)
+    movs    r2, #BIT(3)
     tst     r3, r2
     beq     1f  // no extra row cycle?
 
-    lsr     r0, #8
+    lsrs    r0, #8
     strb    r0, [r4, #NAND_ADDR]
 
-1:  mov     r2, #BIT(4) // TODO: is this correct? test under unified syntax later
+1:  movs    r0, #1
+    lsls    r0, #9
+    movs    r2, #BIT(4)
     tst     r3, r2
-    mov     r3, #1
-    lsl     r3, #9
     beq     1f  // is small block?
 
-    lsl     r3, #4
-    mov     r1, #0x30
+    lsls    r0, #4
+    movs    r1, #0x30
     strb    r1, [r4, #NAND_CMD]
 
 1:  bl      nand_wait_ready
 
 1:  ldr     r1, [r4, #NAND_DATA]
     str     r1, [r6]
-    add     r6, #4
-    sub     r3, #4
-    cmp     r3, #0
+    adds    r6, #4
+    subs    r0, #4
     bne     1b
 
     pop     {r0-r1, pc}
@@ -311,30 +316,28 @@ FUNC early_crc32
 Inputs:
     r0 : byte buffer
     r1 : buffer length
+    r2 : initial crc32
 Outputs:
     r0 : final value
 Clobbers:
     r2-r3
 */
-    push    {r4-r7, lr}
-    mov     r2, #0
-    mvn     r2, r2
+    push    {r4-r6, lr}
+    mvns    r2, r2
     ldr     r4, =0xEDB88320
-    mov     r7, #1
 1:  cmp     r1, #0
     beq     4f
     ldrb    r5, [r0]
-    add     r0, #1
-    eor     r2, r5
-    mov     r6, #8
-2:  lsr     r2, #1
+    adds    r0, #1
+    eors    r2, r5
+    movs    r6, #8
+2:  lsrs    r2, #1
     bcc     3f
-    eor     r2, r4
-3:  sub     r6, #1
+    eors    r2, r4
+3:  subs    r6, #1
     bne     2b
-    sub     r1, #1
+    subs    r1, #1
     b       1b
-4:  mvn     r0, r2
-    pop     {r4-r7, pc}
+4:  mvns    r0, r2
+    pop     {r4-r6, pc}
 END_FUNC early_crc32
-

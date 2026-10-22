@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: MIT
  */
 
-STACK_SIZE = 4K;
+STACK_SIZE = 16K;
 
 ENTRY(_start)
 
 MEMORY
 {
-    ram (rwx) : ORIGIN = 0, LENGTH = 32K
+    ram (rwx) : ORIGIN = 0, LENGTH = 1M
 }
 
 PHDRS {
@@ -74,11 +74,17 @@ SECTIONS
         __stack = .;
     } >ram AT>ram :data
 
-    __arm32_tls_tcb_offset = 0;
+    .heap (NOLOAD) : {
+        __heap_start = .;
+        . = ORIGIN(ram) + LENGTH(ram);
+        __heap_end = .;
+    } >ram AT>ram :data
 
     /DISCARD/ (NOLOAD) :  {
         *(.dynamic)
     }
+
+    __arm32_tls_tcb_offset = 0;
 }
 
 ASSERT(__init_end - __init_start <= 512, "init overflowed");
