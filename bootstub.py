@@ -138,6 +138,7 @@ class UartBoot:
                 self.sp.write(b'c' + (len(chunk) - 1).to_bytes(2, 'little'))
                 for sector in batched(chunk, 512):
                     self.sp.write(sector)
+                    bar.add(len(sector))
                 remote_crc32 = int.from_bytes(self.sp.read(4), 'little')
                 if remote_crc32 != crc32(chunk):
                     raise CommunicationError
