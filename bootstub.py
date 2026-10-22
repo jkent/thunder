@@ -15,7 +15,7 @@ from serial import Serial
 
 
 ROOT_DIR = Path(os.path.dirname(__file__)).resolve()
-STUB_BINARY = Path(ROOT_DIR, 'buildDir.bootstub', 'subprojects', 'bootstub', 'bootstub.bin')
+STUB_BINARY = Path(ROOT_DIR, 'buildDir.bootstub', 'bootstub', 'bootstub.bin')
 
 class Progress:
     def __init__(self, total):

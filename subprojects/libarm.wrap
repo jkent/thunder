@@ -1,5 +1,0 @@
-[wrap-file]
-directory = libarm
-
-[provide]
-libarm = libarm_dep

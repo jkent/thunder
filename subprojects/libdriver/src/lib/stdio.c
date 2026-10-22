@@ -35,7 +35,6 @@ static int _flush(FILE *file) // NOLINT
     return 0;
 }
 
-// ReSharper disable once CppUseInternalLinkage
 FILE _stdio = FDEV_SETUP_STREAM(_putch, _getch, _flush, _FDEV_SETUP_RW); // NOLINT
 FILE *const stdin = &_stdio;
 FILE *const stdout = &_stdio;

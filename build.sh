@@ -7,7 +7,7 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
-toolchain="subprojects/$1/toolchain.txt"
+toolchain="$1/toolchain.txt"
 if [ ! -f "$toolchain" ]; then
     echo "Unknown project: $1" >&2
     exit 1

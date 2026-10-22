@@ -16,7 +16,7 @@ from time import sleep
 
 VERSION = [0, 0, 1, 'preview3']
 ROOT_DIR = Path(path.dirname(__file__)).resolve()
-TOOL_BINARY = Path(ROOT_DIR, 'buildDir.uart_tool', 'subprojects', 'uart_tool', 'uart_tool.bin')
+TOOL_BINARY = Path(ROOT_DIR, 'buildDir.uart_tool', 'uart_tool', 'uart_tool.bin')
 
 class Progress:
     def __init__(self, total):

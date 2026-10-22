@@ -13,6 +13,8 @@ build_deps = []
 build_deps += dependency('picolibc')
 
 libutil = static_library('libutil',
+    'src'/'arm'/'exception.c',
+
     'src'/'lib'/'atags.c',
     'src'/'lib'/'bch.c',
     'src'/'lib'/'crc32.c',
@@ -24,7 +26,18 @@ libutil = static_library('libutil',
     install : false,
 )
 
+libutil_arm = static_library('libutil_arm',
+    'src'/'arm'/'cache.S',
+    'src'/'arm'/'exception.S',
+    'src'/'arm'/'helpers.arm.c',
+
+    c_args : ['-marm'],
+    include_directories : inc,
+    dependencies : build_deps,
+    install : false,
+)
+
 libutil_dep = declare_dependency(
     include_directories : inc,
-    link_with : [libutil],
+    link_with : [libutil, libutil_arm],
 )

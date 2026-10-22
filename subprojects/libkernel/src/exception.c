@@ -51,7 +51,6 @@ static void kctx_dump(const kctx_t *ctx, int pc_offset)
 }
 
 __attribute__((weak))
-// ReSharper disable once CppUseInternalLinkage
 void und_handler(const kctx_t *ctx, const uint32_t instruction, const uint32_t spsr)
 {
     if (spsr & 0x20) {
@@ -64,7 +63,6 @@ void und_handler(const kctx_t *ctx, const uint32_t instruction, const uint32_t s
 }
 
 __attribute__((weak))
-// ReSharper disable once CppUseInternalLinkage
 void swi_handler(const kctx_t *ctx, const int swi, const uint32_t spsr)
 {
     if (spsr & 0x20) {
@@ -77,7 +75,6 @@ void swi_handler(const kctx_t *ctx, const int swi, const uint32_t spsr)
 }
 
 __attribute__((weak))
-// ReSharper disable once CppUseInternalLinkage
 void pabort_handler(const kctx_t *ctx)
 {
     uart0_puts("Prefetch abort\r\n");
@@ -85,7 +82,6 @@ void pabort_handler(const kctx_t *ctx)
 }
 
 __attribute__((weak))
-// ReSharper disable once CppUseInternalLinkage
 void dabort_handler(const kctx_t *ctx)
 {
     uart0_puts("Data abort\r\n");
@@ -93,7 +89,6 @@ void dabort_handler(const kctx_t *ctx)
 }
 
 __attribute__((weak))
-// ReSharper disable once CppUseInternalLinkage
 void irq_handler(kctx_t *ctx)
 {
     _irq_context = true;

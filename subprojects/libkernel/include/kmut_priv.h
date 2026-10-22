@@ -15,7 +15,7 @@
 /* Internal functions */
 
 /* Try to acuqire a mutex lock, returning true if successful. */
-extern bool _kmut_lock(kmut_t *mut);
+extern bool _kmut_lock(kmut_t *mut); // NOLINT
 
 /* Release a mutex lock, returning true if should yield. */
-extern bool _kmut_unlock(kmut_t *mut);
+extern bool _kmut_unlock(kmut_t *mut); // NOLINT

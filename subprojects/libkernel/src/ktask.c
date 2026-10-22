@@ -42,7 +42,6 @@ static void _ktask_return(void) // NOLINT
 
 /* The idle task.  It will put the processor asleep until the next interrupt
  * and after it wakes up it yields to the next task. */
-// ReSharper disable once CppParameterMayBeConstPtrOrRef
 static void _ktask_idle_fn(void *arg) // NOLINT
 {
     (void) arg;
@@ -71,7 +70,6 @@ static inline ktask_t *_ktask_register_idle(void) // NOLINT
     return &task;
 }
 
-// ReSharper disable once CppUseInternalLinkage
 void _ktask_switch_impl(void) // NOLINT
 {
     ktask_t *task = _ktask_active;
@@ -104,7 +102,6 @@ void _ktask_switch_impl(void) // NOLINT
     _ktask_yield_request = false;
 }
 
-// ReSharper disable once CppParameterMayBeConstPtrOrRef
 static void _ktask_sleep_cb(ktimer_t *timer) // NOLINT
 {
     KCRIT_BEGIN();

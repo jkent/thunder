@@ -1,13 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
-project('bootstub', 'c',
-    version : '0.0.0',
-    default_options : [
-        'c_std=c17'
-    ],
-)
-
 cc = meson.get_compiler('c')
 objcopy = find_program('objcopy')
 objdump = find_program('objdump')
@@ -20,7 +13,6 @@ subproject('picolibc', default_options: [
 ])
 
 dependencies = []
-dependencies += dependency('libarm')
 dependencies += dependency('libmach')
 dependencies += dependency('libutil')
 dependencies += dependency('picolibc')

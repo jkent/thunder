@@ -12,7 +12,7 @@ if [ "$1" = "thunder" ]; then
 fi
 
 builddir="buildDir.$1"
-binary="$builddir/subprojects/$1/$1.bin"
+binary="$builddir/$1/$1.bin"
 if [ ! -f "$binary" ]; then
     echo "Project binary does not exist!" >&2
     exit 1

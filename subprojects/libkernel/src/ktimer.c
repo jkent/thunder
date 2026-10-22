@@ -58,7 +58,6 @@ static inline void _ktimer_list_remove(ktimer_t **list, ktimer_t *timer) // NOLI
     }
 }
 
-// ReSharper disable once CppUseInternalLinkage
 void _ktimer_init(void) // NOLINT
 {
     systimer_init(KTIMER_TICK_HZ);
@@ -66,7 +65,6 @@ void _ktimer_init(void) // NOLINT
     irq_enable(IRQN_SYSTIMER);
 }
 
-// ReSharper disable once CppUseInternalLinkage
 void _ktimer_handler(void *arg) // NOLINT
 {
     (void) arg;

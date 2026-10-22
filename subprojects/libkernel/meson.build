@@ -20,8 +20,8 @@ libkernel_api = declare_dependency(
 dependencies = []
 dependencies += dependency('libkernel_api')
 build_deps = dependencies
-build_deps += dependency('libarm')
 build_deps += dependency('libdriver')
+build_deps += dependency('libutil')
 build_deps += dependency('picolibc')
 
 libkernel = static_library('kernel',

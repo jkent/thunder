@@ -43,7 +43,6 @@ static size_t rx_fifo_count(void)
             UART_FSTATUS_RX_FIFO_COUNT(fstatus);
 }
 
-// ReSharper disable once CppParameterMayBeConstPtrOrRef
 static void uart0_fifo_irq_handler(void *arg)
 {
     (void) arg;
@@ -135,7 +134,6 @@ void uart0_fifo_flush(void)
         ;
 }
 
-// ReSharper disable once CppParameterMayBeConstPtrOrRef
 static int _putch(const char ch, FILE *file) // NOLINT
 {
     (void) file;
@@ -147,7 +145,6 @@ static int _putch(const char ch, FILE *file) // NOLINT
     return ch;
 }
 
-// ReSharper disable once CppParameterMayBeConstPtrOrRef
 static int _getch(FILE *file) // NOLINT
 {
     (void) file;
@@ -155,7 +152,6 @@ static int _getch(FILE *file) // NOLINT
     return uart0_fifo_getch(true);
 }
 
-// ReSharper disable once CppParameterMayBeConstPtrOrRef
 static int _flush(FILE *file) // NOLINT
 {
     (void) file;

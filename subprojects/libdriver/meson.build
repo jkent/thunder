@@ -12,7 +12,6 @@ inc = include_directories('include')
 dependencies = []
 dependencies += dependency('libmach')
 build_deps = dependencies
-build_deps += dependency('libarm')
 build_deps += dependency('libkernel_api')
 build_deps += dependency('libutil')
 build_deps += dependency('picolibc')

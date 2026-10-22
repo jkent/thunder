@@ -1,10 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
-project('thunder', 'c',
-    version : '0.0.0',
-)
-
 cc = meson.get_compiler('c')
 objcopy = find_program('objcopy')
 objdump = find_program('objdump')
@@ -14,11 +10,10 @@ subproject('picolibc', default_options: [
     'picocrt=false',
 ])
 
-inc = include_directories('include')
 build_deps = []
-build_deps += dependency('libarm')
 build_deps += dependency('libkernel')
 build_deps += dependency('libdriver')
+build_deps += dependency('libutil')
 build_deps += dependency('picolibc')
 
 linker_script = custom_target('linker_script',
@@ -30,17 +25,13 @@ linker_script = custom_target('linker_script',
 elf = executable(meson.project_name()+'.elf',
     sources : [
         'src'/'entry.S',
+        'src'/'early.c',
         'src'/'init.c',
         'src'/'main.c',
-        'src'/'didj'/'buttons.c',
-        'src'/'didj'/'display.c',
-        'src'/'didj'/'nand_chip.c',
-        #'src'/'nc600'/'nand_chip.c',
-        'src'/'thunder_gadget.c',
-        'src'/'menu_task.c',
+        'src'/'comm.c',
     ],
+    c_args : ['-mthumb'],
     dependencies : build_deps,
-    include_directories : inc,
     link_args : ['-T', linker_script.full_path(), '-Wl,-Map=' + meson.current_build_dir()/meson.project_name()+'.map'],
     link_depends : linker_script,
     install : false,
