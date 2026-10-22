@@ -12,11 +12,18 @@ cc = meson.get_compiler('c')
 objcopy = find_program('objcopy')
 objdump = find_program('objdump')
 
+subproject('picolibc', default_options: [
+    'format-default=m',
+    'multilib=false',
+    'picocrt=false',
+    'thread-local-storage=false',
+])
+
 dependencies = []
-dependencies += dependency('picolibc', fallback : ['picolibc', 'picolibc_dep'])
-dependencies += dependency('libpollux', fallback : ['libpollux', 'libpollux_dep'])
-dependencies += dependency('libkernel_api', fallback : ['libkernel_api', 'libkernel_api_dep'])
-dependencies += dependency('libkernel', fallback : ['libkernel', 'libkernel_dep'])
+dependencies += dependency('libarm')
+dependencies += dependency('libmach')
+dependencies += dependency('libutil')
+dependencies += dependency('picolibc')
 
 linker_script = custom_target('linker_script',
     input : 'src/linker.ld.S',
@@ -28,6 +35,8 @@ elf = executable(meson.project_name()+'.elf',
     sources : [
         'src'/'entry.S',
         'src'/'early.S',
+        'src'/'main.c',
+        'src'/'stdio.c',
     ],
     c_args : ['-mthumb'],
     dependencies : dependencies,

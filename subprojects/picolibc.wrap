@@ -1,0 +1,5 @@
+[wrap-file]
+directory = picolibc
+
+[provide]
+picolibc = picolibc_dep

@@ -10,6 +10,10 @@ project('libkernel_api', 'c',
 
 inc = include_directories('include')
 
+dependencies = []
+dependencies += dependency('libutil')
+
 libkernel_api_dep = declare_dependency(
     include_directories : inc,
+    dependencies : dependencies,
 )

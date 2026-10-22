@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#include "lib/macros.h"
+#include "macros.h"
 
 
 #define ATAG_NONE 0x00000000

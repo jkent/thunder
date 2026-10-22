@@ -5,8 +5,8 @@
 
 #include "arm.h"
 #include "arm/cache.h"
-#include "arm/mmu.h"
 #include "driver/irq.h"
+#include "driver/mmu.h"
 #include "driver/timer.h"
 #include "driver/uart.h"
 #include "lib/bch.h"

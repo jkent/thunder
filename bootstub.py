@@ -107,12 +107,12 @@ class UartBoot:
         if chunks > 1:
             with Progress(chunks) as bar:
                 while bar._value < bar._total:
-                    self.check_power()
                     self.sp.write(file.read(512).ljust(512, b'\0'))
+                    self.check_power()
                     bar.add(1)
         else:
-            self.check_power()
             self.sp.write(file.read(512).ljust(512, b'\0'))
+            self.check_power()
         return self.sp.read(2) == b'U'
 
     def query_ok(self):
@@ -132,7 +132,7 @@ class UartBoot:
         if self.fast:
             self.set_baudrate(1500000)
 
-        print('Loading rest of binary...', file=stderr)
+        print('Loading rest of bootstub...', file=stderr)
         with Progress(remaining) as bar:
             while chunk := file.read(64 << 10):
                 self.sp.write(b'c' + (len(chunk) - 1).to_bytes(2, 'little'))
@@ -190,7 +190,6 @@ def main():
     uart_tool.terminal()
 
     uart_tool.sp.close()
-
 
 if __name__ == '__main__':
     main()

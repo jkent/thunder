@@ -7,7 +7,7 @@
 
 #include <stdint.h>
 
-#include "../../subprojects/libpollux/include/driver/gpio.h"
+#include "driver/gpio.h"
 
 
 #define BTN_L (GPIOC | 0)

@@ -9,12 +9,17 @@ cc = meson.get_compiler('c')
 objcopy = find_program('objcopy')
 objdump = find_program('objdump')
 
+subproject('picolibc', default_options: [
+    'multilib=false',
+    'picocrt=false',
+])
+
 inc = include_directories('include')
-dependencies = []
-dependencies += dependency('picolibc', fallback : ['picolibc', 'picolibc_dep'])
-dependencies += dependency('libpollux', fallback : ['libpollux', 'libpollux_dep'])
-dependencies += dependency('libkernel_api', fallback : ['libkernel_api', 'libkernel_api_dep'])
-dependencies += dependency('libkernel', fallback : ['libkernel', 'libkernel_dep'])
+build_deps = []
+build_deps += dependency('libarm')
+build_deps += dependency('libkernel')
+build_deps += dependency('libdriver')
+build_deps += dependency('picolibc')
 
 linker_script = custom_target('linker_script',
     input : 'src/linker.ld.S',
@@ -34,7 +39,7 @@ elf = executable(meson.project_name()+'.elf',
         'src'/'thunder_gadget.c',
         'src'/'menu_task.c',
     ],
-    dependencies : dependencies,
+    dependencies : build_deps,
     include_directories : inc,
     link_args : ['-T', linker_script.full_path(), '-Wl,-Map=' + meson.current_build_dir()/meson.project_name()+'.map'],
     link_depends : linker_script,

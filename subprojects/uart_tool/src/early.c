@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mach/alive.h"
 #include "lib/io.h"
 #include "mach/alive.h"
 #include "mach/gpio.h"
@@ -17,11 +18,11 @@ extern uint8_t __binary_start[]; // NOLINT
 
 static void latch_power(void)
 {
-    io_write32(ALIVE_BASE + ALIVE_PWRGATEREG, ALIVE_PWRGATEREG_NPOWERGATING);
-    io_write32(ALIVE_BASE + ALIVE_GPIORSTREG, 0);
-    io_write32(ALIVE_BASE + ALIVE_GPIOSETREG, ALIVE_GPIO_VDDPWRONRST);
-    io_write32(ALIVE_BASE + ALIVE_GPIOSETREG, 0);
-    io_write32(ALIVE_BASE + ALIVE_PWRGATEREG, 0);
+    io_write32(ALIVE_BASE + ALIVE_PWRGATE, ALIVE_PWRGATE_NPOWERGATING);
+    io_write32(ALIVE_BASE + ALIVE_GPIORST, 0);
+    io_write32(ALIVE_BASE + ALIVE_GPIOSET, ALIVE_GPIO_VDDPWRON);
+    io_write32(ALIVE_BASE + ALIVE_GPIOSET, 0);
+    io_write32(ALIVE_BASE + ALIVE_PWRGATE, 0);
 }
 
 static void uart_init(void)

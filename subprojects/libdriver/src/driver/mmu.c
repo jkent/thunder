@@ -8,7 +8,7 @@
 
 #include "arm.h"
 #include "arm/cache.h"
-#include "arm/mmu.h"
+#include "../../include/driver/mmu.h"
 
 
 #define TT_SECT ((1 << 1) | (1 << 4))

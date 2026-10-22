@@ -1,0 +1,5 @@
+[wrap-file]
+directory = libdriver
+
+[provide]
+libdriver = libdriver_dep

@@ -53,7 +53,6 @@ SECTIONS
 
     .data : {
         *(.data .data.*)
-        *(.tdata .tdata.*)
         . = ORIGIN(ram) + 16K;
         __binary_end = .;
     } >ram AT>ram :data
@@ -62,8 +61,6 @@ SECTIONS
         __bss_start = .;
         *(.bss .bss.*)
         *(COMMON)
-        *(.tbss .tbss.*)
-        *(.tcommon)
         . = ALIGN(8);
         __bss_end = .;
     } >ram AT>ram :data

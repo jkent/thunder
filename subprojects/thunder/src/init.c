@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #include "arm/cache.h"
-#include "arm/mmu.h"
+#include "driver/mmu.h"
 #include "driver/clock.h"
 #include "driver/dma.h"
 #include "driver/dram.h"

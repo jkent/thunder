@@ -169,19 +169,20 @@ FUNC early_getc
 /* Blocking read character from UART
 
 Inputs:
-    r5 : UART_BASE
+    None
 Outputs:
     r0 : rx byte
 Clobbers:
     None
 */
-    push    {r1-r2, lr}
+    push    {r1-r2, r5, lr}
     movs    r1, #UART_TRSTATUS_RXREADY
+    ldr     r5, =UART0_BASE
 1:  ldr     r2, [r5, #UART_TRSTATUS]
     tst     r1, r2
     beq     1b
     ldrb    r0, [r5, #UART_RHB]
-    pop     {r1-r2, pc}
+    pop     {r1-r2, r5, pc}
 END_FUNC early_getc
 
 FUNC early_putc
@@ -189,26 +190,26 @@ FUNC early_putc
 
 Inputs:
     r0 : tx byte
-    r5 : UART_BASE
 Outputs:
     None
 Clobbers:
     None
 */
-    push    {r1-r2, lr}
+    push    {r1-r2, r5, lr}
+    ldr     r5, =UART0_BASE
     strb    r0, [r5, #UART_THB]
     movs    r1, #UART_TRSTATUS_TXDONE
 1:  ldr     r2, [r5, #UART_TRSTATUS]
     tst     r1, r2
     beq     1b
-    pop     {r1-r2, pc}
+    pop     {r1-r2, r5, pc}
 END_FUNC early_putc
 
 LOCAL_FUNC early_get16
 /* Blocking read u16le from UART
 
 Inputs:
-    r5 : UART_BASE
+    None
 Outputs:
     r0 : value
 Clobbers:

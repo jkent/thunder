@@ -11,9 +11,18 @@ project('libkernel', 'c',
 inc = include_directories('include')
 
 dependencies = []
-dependencies += dependency('picolibc', fallback : ['picolibc', 'picolibc_dep'])
-dependencies += dependency('libpollux', fallback : ['libpollux', 'libpollux_dep'])
-dependencies += dependency('libkernel_api', fallback : ['libkernel_api', 'libkernel_api_dep'])
+dependencies += dependency('libutil')
+libkernel_api = declare_dependency(
+    include_directories : inc,
+    dependencies : dependencies,
+)
+
+dependencies = []
+dependencies += dependency('libkernel_api')
+build_deps = dependencies
+build_deps += dependency('libarm')
+build_deps += dependency('libdriver')
+build_deps += dependency('picolibc')
 
 libkernel = static_library('kernel',
     'src'/'exception.c',
@@ -28,11 +37,12 @@ libkernel = static_library('kernel',
     'src'/'ktimer.c',
 
     include_directories : inc,
-    dependencies : dependencies,
+    dependencies : build_deps,
     install : false,
 )
 
 libkernel_dep = declare_dependency(
+    dependencies : dependencies,
     include_directories : inc,
     link_with : [libkernel],
 )

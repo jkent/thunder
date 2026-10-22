@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "lib/debug.h"
+#include "../../include/lib/debug.h"
 
 
 void hexdump(const void *buf, const size_t size) {

@@ -1,0 +1,5 @@
+[wrap-file]
+directory = libkernel
+
+[provide]
+libkernel = libkernel_dep
