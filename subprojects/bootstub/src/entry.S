@@ -157,11 +157,6 @@ uart_loop:
 
     b       uart_loop
 
-1:  /* command to boot nand */
-    cmp     r0, #'n'
-    bne     1f
-    b       nand_boot
-
 1:  /* command to exit loop and run */
     cmp     r0, #'r'
     bne     uart_loop
