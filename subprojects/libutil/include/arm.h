@@ -54,7 +54,7 @@ uint32_t get_dfar(void);
 void set_dfar(uint32_t dfar);
 void wfi(void);
 void isb(void);
-void dsb(void); 
+void dwb(void);
 
 #else
 

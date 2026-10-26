@@ -33,4 +33,4 @@ struct framebuffer {
     int height;
 };
 
-framebuffer_t *framebuffer_init(const display_t *display);
+framebuffer_t *fb_init(const display_t *display);

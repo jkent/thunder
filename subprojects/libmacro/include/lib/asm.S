@@ -56,14 +56,21 @@ UNWIND(	.fnend)
 	.size \name , .-\name
 	.endm
 
-	.macro DATA name
+	.macro DATA name section=default align=1
 	.global \name
 	.type \name , %object
+	.balign \align
 	\name:
 	.endm
 
-	.macro LOCAL_DATA name
+	.macro LOCAL_DATA name section=default align=1
+	.ifc	\section\(),default
+	.section .data.\name
+	.else
+	.section \section
+	.endif
 	.type \name , %object
+	.balign \align
 	\name:
 	.endm
 

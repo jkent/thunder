@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "driver/irq.h"
+#include "arm/irq.h"
 #include "driver/systimer.h"
 
 #include "kcrit.h"

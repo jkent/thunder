@@ -6,6 +6,8 @@
 #pragma once
 
 
+#define BCH_NAND_XOR_VAL 0xFFF46D462A61E316ULL
+
 void bch_init(void);
 int bch_decode_syn(int *syn, int errloc[]);
 int bch_correct(int errors, const int errloc[], void *data, void *ecc);

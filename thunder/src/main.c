@@ -41,8 +41,10 @@ void register_udc_task(void)
     ktask_register(&task, &task_info);
 }
 
-void app_main(void)
+void app_main(void *user)
 {
+    (void) user;
+
     uart0_flush();
     uart0_fifo_init();
     uart0_fifo_register_stdio();

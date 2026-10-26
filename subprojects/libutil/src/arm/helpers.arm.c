@@ -135,7 +135,7 @@ void isb(void)
     __asm__ __volatile__ ("mov pc, pc");
 }
 
-void dsb(void)
+void dwb(void)
 {
     __asm__ __volatile__("mcr p15, 0, r0, c7, c10, 4");
 }

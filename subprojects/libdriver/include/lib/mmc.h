@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <stdalign.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -225,8 +226,8 @@ struct mmc_device {
     uint32_t rca;
     mmc_device_type_t type;
     uint64_t size;
-    struct sd_switch_status sd_switch_status __aligned(16);
-    uint32_t scr[2] __aligned(16);
+    alignas(16) struct sd_switch_status sd_switch_status;
+    alignas(16) uint32_t scr[2];
     union {
         struct mmc_csd_emmc mmc;
         struct mmc_csd_sd_v2 sd;

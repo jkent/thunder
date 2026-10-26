@@ -6,7 +6,7 @@
 #include "arm.h"
 #include "lib/asm.S"
 
-
+    .syntax unified
     .text
     .arm
 

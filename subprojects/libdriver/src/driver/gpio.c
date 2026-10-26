@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "arm/irq.h"
 #include "driver/gpio.h"
-#include "driver/irq.h"
 #include "lib/io.h"
 #include "lib/macros.h"
 #include "mach/alive.h"

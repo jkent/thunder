@@ -9,13 +9,15 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "driver/spi.h"
-#include "driver/timer.h"
-#include "lib/display.h"
 #include "lib/io.h"
 #include "lib/macros.h"
 #include "mach/alive.h"
+#include "mach/dpc.h"
 #include "mach/gpio.h"
+
+#include "dp.h"
+#include "timer.h"
+#include "spi.h"
 
 
 #define CHIPID              0x96
@@ -36,14 +38,16 @@
 #define REG_GAMMA7          0x16
 #define REG_GAMMA8          0x17
 
-static const display_t di = {
-    .width = 320,
-    .height = 240,
-    .hbp = 36,
-    .hfp = 50,
-    .vbp = 17,
-    .vfp = 4,
-};
+
+static void backlight(bool enable)
+{
+    io_setbits32(GPIOA_BASE + GPIO_OUTENB, BIT(30));
+    if (enable) {
+        io_setbits32(GPIOA_BASE + GPIO_OUT, BIT(30));
+    } else {
+        io_clrbits32(GPIOA_BASE + GPIO_OUT, BIT(30));
+    }
+}
 
 static uint8_t reg_read(uint8_t reg)
 {
@@ -62,8 +66,12 @@ static void reg_write(uint8_t reg, uint8_t value)
     spi_select(false);
 }
 
-const display_t *display_init(void)
+static void init(fb_t *fb)
 {
+    (void) fb;
+
+    spi_init();
+
     io_write32(ALIVE_BASE + ALIVE_PWRGATE, ALIVE_PWRGATE_NPOWERGATING);
     io_write32(ALIVE_BASE + ALIVE_GPIOSET, 0);
     io_write32(ALIVE_BASE + ALIVE_GPIORST, BIT(5));
@@ -74,7 +82,7 @@ const display_t *display_init(void)
     udelay(10);
 
     if (reg_read(REG_CHIPID) != CHIPID) {
-        return NULL;
+        return;
     }
 
     /* Power Control: Normal display + HVDE Mode + Line Inversion */
@@ -92,16 +100,20 @@ const display_t *display_init(void)
     reg_write(REG_GAMMA6, 0x55);
     reg_write(REG_GAMMA7, 0x17);
     reg_write(REG_GAMMA8, 0x62);
-
-    return &di;
 }
 
-void display_backlight_enable(bool enable)
-{
-    io_setbits32(GPIOA_BASE + GPIO_OUTENB, BIT(30));
-    if (enable) {
-        io_setbits32(GPIOA_BASE + GPIO_OUT, BIT(30));
-    } else {
-        io_clrbits32(GPIOA_BASE + GPIO_OUT, BIT(30));
-    }
-}
+const dp_t dp_didj = {
+    .init = init,
+    .backlight = backlight,
+    .clkgen0 = DPC_CLKGEN0_CLKDIV0(23) | DPC_CLKGEN0_CLKSRCSEL_PLL1,
+    .clkgen1 = DPC_CLKGEN1_CLKDIV1(0) | DPC_CLKGEN1_CLKSRCSEL_CLKGEN0,
+    .width = 320,
+    .height = 240,
+    .hbp = 36,
+    .hfp = 50,
+    .hsw = 2,
+    .vbp = 17,
+    .vfp = 4,
+    .vsw = 1,
+    .bpp = 8,
+};

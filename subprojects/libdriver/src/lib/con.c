@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "arm/irq.h"
 #include "driver/fb.h"
-#include "driver/irq.h"
 #include "lib/con.h"
 #include "lib/font8x16.h"
 #include "lib/io.h"

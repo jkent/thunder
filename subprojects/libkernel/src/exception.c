@@ -10,7 +10,7 @@
 #include "ktypes.h"
 
 #include "arm.h"
-#include "driver/irq.h"
+#include "arm/irq.h"
 #include "driver/uart.h"
 
 

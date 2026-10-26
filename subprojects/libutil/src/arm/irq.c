@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #include "arm.h"
-#include "driver/irq.h"
+#include "arm/irq.h"
 #include "lib/io.h"
 #include "mach/irq.h"
 

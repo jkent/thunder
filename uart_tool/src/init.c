@@ -5,15 +5,14 @@
 
 #include "arm.h"
 #include "arm/cache.h"
-#include "driver/irq.h"
-#include "driver/mmu.h"
+#include "arm/exception.h"
+#include "arm/irq.h"
+#include "arm/mmu.h"
 #include "driver/timer.h"
 #include "driver/uart.h"
 #include "lib/bch.h"
 #include "lib/crc32.h"
 
-
-extern void exception_init(void);
 
 void _init(void) // NOLINT
 {

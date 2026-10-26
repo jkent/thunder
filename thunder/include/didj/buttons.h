@@ -19,7 +19,8 @@
 #define BTN_A (GPIOC | 8)
 #define BTN_B (GPIOC | 9)
 #define BTN_HOME (GPIOC | 10)
-#define BTN_HINT (GPIOC | 12)
+#define BTN_HINT (GPIOC | 11)
+#define BTN_PAUSE (GPIOC | 12)
 #define BTN_BRIGHTNESS (GPIOC | 13)
 #define BTN_POWER (GPIOC | 20)
 

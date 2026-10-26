@@ -10,7 +10,7 @@ project('libmach', 'c',
 
 inc = include_directories('include')
 dependencies = []
-dependencies += dependency('libutil')
+dependencies += dependency('libmacro')
 
 libmach_dep = declare_dependency(
     include_directories : inc,

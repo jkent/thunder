@@ -4,6 +4,7 @@
  */
 
 #include <errno.h>
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,16 +12,15 @@
 
 #include "arm.h"
 #include "arm/cache.h"
-#include "driver/irq.h"
+#include "arm/irq.h"
 #include "driver/timer.h"
 #include "driver/udc.h"
+#include "lib/debug.h"
 #include "lib/io.h"
 #include "lib/macros.h"
-#include "mach/udc.h"
-
 #include "kqueue.h"
 #include "ktypes.h"
-#include "lib/debug.h"
+#include "mach/udc.h"
 
 
 #define EP_COUNT 3
@@ -102,7 +102,7 @@ struct ep {
 
 struct udc {
     udc_xfer_t ep0_xfer;
-    struct usb_setup_packet __aligned(2) setup;
+    alignas(2) struct usb_setup_packet setup;
     ep_t ep[EP_COUNT];
     uint16_t status;
     uint8_t address;

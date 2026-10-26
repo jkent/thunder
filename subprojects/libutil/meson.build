@@ -10,10 +10,13 @@ project('libutil', 'c',
 
 inc = include_directories('include')
 build_deps = []
+build_deps += dependency('libmach')
 build_deps += dependency('picolibc')
 
 libutil = static_library('libutil',
     'src'/'arm'/'exception.c',
+    'src'/'arm'/'irq.c',
+    'src'/'arm'/'mmu.c',
 
     'src'/'lib'/'atags.c',
     'src'/'lib'/'bch.c',

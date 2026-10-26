@@ -30,8 +30,6 @@ elf = executable(meson.project_name()+'.elf',
         'src'/'main.c',
         'src'/'didj'/'buttons.c',
         'src'/'didj'/'display.c',
-        'src'/'didj'/'nand_chip.c',
-        #'src'/'nc600'/'nand_chip.c',
         'src'/'thunder_gadget.c',
         'src'/'menu_task.c',
     ],
@@ -42,11 +40,18 @@ elf = executable(meson.project_name()+'.elf',
     install : false,
 )
 
-custom_target(meson.project_name()+'.bin',
+pre_bin = custom_target(meson.project_name()+'.pre.bin',
     build_by_default : true,
     input : elf,
-    output : meson.project_name()+'.bin',
+    output : meson.project_name()+'.pre.bin',
     command : [objcopy, '-O', 'binary', '@INPUT@', '@OUTPUT@'],
+)
+
+custom_target(meson.project_name()+'.bin',
+    build_by_default : true,
+    input : pre_bin,
+    output : meson.project_name()+'.bin',
+    command : ['append_crc32.py', '@INPUT@', '@OUTPUT@'],
 )
 
 custom_target(meson.project_name()+'.lst',

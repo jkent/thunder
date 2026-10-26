@@ -22,8 +22,9 @@ SECTIONS
 {
     .text : {
         __binary_start = .;
-        KEEP(*(.vectors))
-        KEEP(*/entry.S.o(.text .text.* .rodata .rodata.*))
+        LONG(0xEA000000); /* Skip the binary header */
+        LONG(__binary_end - __binary_start); /* Binary length */
+        KEEP(*_entry.S.o(.text .text.* .rodata .rodata.*))
         *(.text .text.*)
     } >ram AT>ram :text
 
@@ -38,9 +39,7 @@ SECTIONS
     } >ram AT>ram :text
 
     .reloc : {
-        __rel_dyn_start = .;
         *(.rel.dyn)
-        __rel_dyn_end = .;
     } >ram AT>ram :text
 
     __rel_dyn_start = ADDR(.rel.dyn);
@@ -99,6 +98,10 @@ SECTIONS
         . += 64K;
         __vectors_end = .;
     } >ram AT>ram :data
+
+    /DISCARD/ (NOLOAD) : {
+        *(.dynamic)
+    }
 
     __arm32_tls_tcb_offset = 0;
 }

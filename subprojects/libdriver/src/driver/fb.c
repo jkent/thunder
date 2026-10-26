@@ -36,6 +36,7 @@ const uint16_t palette[16] = {
     0xFFFF,   /* Bright White */
 };
 
+#define BPP 8
 #define HSCLK 2
 #define VSCLK 1
 
@@ -137,7 +138,7 @@ static void mlc_init(framebuffer_t *fb)
     io_setbits32(MLC0_BASE + MLC_CONTROLT, MLC_CONTROLT_DIRTYFLAG);
 }
 
-framebuffer_t *framebuffer_init(const display_t *display)
+framebuffer_t *fb_init(const display_t *display)
 {
     static framebuffer_t fb;
 
@@ -152,7 +153,9 @@ framebuffer_t *framebuffer_init(const display_t *display)
 
     dpc_init(&fb);
     mlc_init(&fb);
-    display_backlight_enable(true);
+    if (display->backlight) {
+        display->backlight(true);
+    }
 
     return &fb;
 }

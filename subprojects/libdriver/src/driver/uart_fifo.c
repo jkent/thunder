@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "driver/irq.h"
+#include "arm/irq.h"
 #include "driver/uart_fifo.h"
 #include "lib/io.h"
 #include "mach/uart.h"

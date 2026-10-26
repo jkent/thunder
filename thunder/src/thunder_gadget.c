@@ -4,6 +4,7 @@
  */
 
 #include <errno.h>
+#include <stdalign.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,11 +50,14 @@ enum {
     USB_VREQ_CMD_NAND_RAW_PAGE_READ,
     USB_VREQ_CMD_NAND_ERASE_BLOCK,
     USB_VREQ_CMD_NAND_MARK_OKAY,
+    USB_VREQ_CMD_NAND_HWECC_SECTOR_WRITE,
+    USB_VREQ_CMD_NAND_HWECC_SECTOR_READ,
 };
 
 enum {
     USB_VREQ_GETSET_CMDLINE,
     USB_VREQ_GET_NAND_STATUS,
+    USB_VREQ_GET_NAND_ID,
     USB_VREQ_GET_NAND_INFO,
 };
 
@@ -65,11 +69,19 @@ struct data_mem_info {
 
 typedef struct cmd_nand_info cmd_nand_info_t;
 struct cmd_nand_info {
-    uintptr_t base;
     int chip_num;
+    uintptr_t base;
     int row;
     int col;
     int length;
+    int count;
+};
+
+typedef struct cmd_nand_hwecc_info cmd_nand_hwecc_info_t;
+struct cmd_nand_hwecc_info {
+    int chip_num;
+    uintptr_t base;
+    int sector;
     int count;
 };
 
@@ -85,7 +97,7 @@ static udc_xfer_t xfer_out;
 static udc_xfer_t xfer_in;
 static char *cmdline;
 
-__aligned(2)
+alignas(2)
 static struct usb_device_descriptor hs_dev_desc = {
     .bLength            = sizeof(struct usb_device_descriptor),
     .bDescriptorType    = USB_DESC_DEVICE,
@@ -100,7 +112,7 @@ static struct usb_device_descriptor hs_dev_desc = {
     .bNumConfigurations = 1,
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_device_qualifier_descriptor hs_dq_desc = {
     .bLength            = sizeof(struct usb_device_qualifier_descriptor),
     .bDescriptorType    = USB_DESC_DEVICE_QUALIFIER,
@@ -109,7 +121,7 @@ static struct usb_device_qualifier_descriptor hs_dq_desc = {
     .bNumConfigurations = 1,
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_config_descriptor hs_cfg_desc = {
     .cfg = {
         .bLength                = sizeof(struct usb_cfg_descriptor),
@@ -143,7 +155,7 @@ static struct usb_config_descriptor hs_cfg_desc = {
     },
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_device_descriptor fs_dev_desc = {
     .bLength            = sizeof(struct usb_device_descriptor),
     .bDescriptorType    = USB_DESC_DEVICE,
@@ -158,7 +170,7 @@ static struct usb_device_descriptor fs_dev_desc = {
     .bNumConfigurations = 1,
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_device_qualifier_descriptor fs_dq_desc = {
     .bLength            = sizeof(struct usb_device_qualifier_descriptor),
     .bDescriptorType    = USB_DESC_DEVICE_QUALIFIER,
@@ -167,7 +179,7 @@ static struct usb_device_qualifier_descriptor fs_dq_desc = {
     .bNumConfigurations = 1,
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_config_descriptor fs_cfg_desc = {
     .cfg = {
         .bLength                = sizeof(struct usb_cfg_descriptor),
@@ -201,14 +213,14 @@ static struct usb_config_descriptor fs_cfg_desc = {
     },
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_string_descriptor str0_desc = {
     .bLength = sizeof(struct usb_string_descriptor) + 2,
     .bDescriptorType = USB_DESC_STRING,
     .wString = { 0x0409 },
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_string_descriptor str1_desc = {
     .bLength = sizeof(struct usb_string_descriptor) +
             sizeof(MANUFACTURER_STRING),
@@ -216,21 +228,21 @@ static struct usb_string_descriptor str1_desc = {
     .wString = MANUFACTURER_STRING,
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_string_descriptor str2_desc = {
     .bLength = sizeof(struct usb_string_descriptor) + sizeof(PRODUCT_STRING),
     .bDescriptorType = USB_DESC_STRING,
     .wString = PRODUCT_STRING,
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_string_descriptor str3_desc = {
     .bLength = sizeof(struct usb_string_descriptor) + sizeof(SERIALNUM_STRING),
     .bDescriptorType = USB_DESC_STRING,
     .wString = SERIALNUM_STRING,
 };
 
-__aligned(2)
+alignas(2)
 static struct usb_string_descriptor str4_desc = {
     .bLength = sizeof(struct usb_string_descriptor) + sizeof(INTERFACE_STRING),
     .bDescriptorType = USB_DESC_STRING,
@@ -302,6 +314,8 @@ static void data_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
 
 static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
 {
+    (void) gadget;
+
     uint16_t wValue = (uintptr_t) xfer->user;
 
     if (xfer->status != 0) {
@@ -322,13 +336,12 @@ static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
     case USB_VREQ_CMD_NAND_RAW_PAGE_WRITE:
         {
             cmd_nand_info_t *info = xfer->buf;
-            const nand_chip_t *chip = nand_info(info->chip_num);
-            if (!chip) {
+            if (info->chip_num != 0 && info->chip_num != 1) {
                 return;
             }
             if (nand_acquire(info->chip_num, KTICK_MAX)) {
                 for (int i = 0; i < info->count; i++) {
-                    void *buf = (void *) info->base + (info->length * i);
+                    void *buf = (void *) info->base + i * info->length;
                     if (!nand_write_page_raw(info->row + i, info->col, buf, info->length)) {
                         break;
                     }
@@ -341,13 +354,12 @@ static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
     case USB_VREQ_CMD_NAND_RAW_PAGE_READ:
         {
             cmd_nand_info_t *info = xfer->buf;
-            const nand_chip_t *chip = nand_info(info->chip_num);
-            if (!chip) {
+            if (info->chip_num != 0 && info->chip_num != 1) {
                 return;
             }
             if (nand_acquire(info->chip_num, KTICK_MAX)) {
                 for (int i = 0; i < info->count; i++) {
-                    void *buf = (void *) info->base + (info->length * i);
+                    void *buf = (void *) info->base + i * info->length;
                     nand_read_page_raw(info->row + i, info->col, buf, info->length);
                 }
                 nand_release();
@@ -358,8 +370,7 @@ static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
     case USB_VREQ_CMD_NAND_ERASE_BLOCK:
         {
             cmd_nand_info_t *info = xfer->buf;
-            const nand_chip_t *chip = nand_info(info->chip_num);
-            if (!chip) {
+            if (info->chip_num != 0 && info->chip_num != 1) {
                 return;
             }
             if (nand_acquire(info->chip_num, KTICK_MAX)) {
@@ -372,12 +383,53 @@ static void cmd_complete(udc_gadget_t *gadget, const udc_xfer_t *xfer)
     case USB_VREQ_CMD_NAND_MARK_OKAY:
         {
             cmd_nand_info_t *info = xfer->buf;
-            const nand_chip_t *chip = nand_info(info->chip_num);
-            if (!chip) {
+            if (info->chip_num != 0 && info->chip_num != 1) {
                 return;
             }
-            int block = info->row / chip->pages_per_block;
-            chip->bad_blocks[block / 8] &= ~BIT(block % 8);
+            int block_size = (int) nand_chip[info->chip_num].info->block_size;
+            int blocks = (int) (nand_chip[info->chip_num].info->size / block_size);
+            int page_size = nand_chip[info->chip_num].info->page_size;
+            int pages_per_block = block_size / page_size;
+            int block = info->row / pages_per_block;
+            if (block >= 0 && block < blocks) {
+                nand_chip[info->chip_num].bad_blocks[block / 8] &= ~BIT(block % 8);
+            }
+        }
+        break;
+
+    case USB_VREQ_CMD_NAND_HWECC_SECTOR_WRITE:
+        {
+            cmd_nand_hwecc_info_t *info = xfer->buf;
+            if (info->chip_num != 0 && info->chip_num != 1) {
+                return;
+            }
+            if (nand_acquire(info->chip_num, KTICK_MAX)) {
+                for (int i = 0; i < info->count; i++) {
+                    void *buf = (void *) info->base + i * NAND_SECTOR_SIZE;
+                    if (!nand_write_sector(info->sector + i, buf)) {
+                        break;
+                    }
+                }
+                nand_release();
+            }
+        }
+        break;
+
+    case USB_VREQ_CMD_NAND_HWECC_SECTOR_READ:
+        {
+            cmd_nand_hwecc_info_t *info = xfer->buf;
+            if (info->chip_num != 0 && info->chip_num != 1) {
+                return;
+            }
+            if (nand_acquire(info->chip_num, KTICK_MAX)) {
+                for (int i = 0; i < info->count; i++) {
+                    void *buf = (void *) info->base + i * NAND_SECTOR_SIZE;
+                    if (nand_read_sector(info->sector + i, buf) < 0) {
+                        break;
+                    }
+                }
+                nand_release();
+            }
         }
         break;
 
@@ -393,6 +445,7 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
         int16_t nand_status;
         data_mem_info_t data_mem_info;
         cmd_nand_info_t cmd_nand_page_info;
+        cmd_nand_hwecc_info_t cmd_nand_hwecc_info;
     } u;
 
     if (setup->RequestType.recipient != USB_REQTYPE_RECIPIENT_DEVICE) {
@@ -441,10 +494,15 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
             return true;
 
         case USB_VREQ_CMD_NAND_RESCAN:
-            if (setup->wLength != 0) {
-                return false;
+            {
+                if (setup->wLength != 0) {
+                    return false;
+                }
+                int chip_num = setup->wIndex;
+                if (chip_num == 0 || chip_num == 1) {
+                    nand_scan(chip_num);
+                }
             }
-            nand_rescan(setup->wIndex);
             return true;
 
         case USB_VREQ_CMD_NAND_RAW_PAGE_WRITE:
@@ -457,6 +515,19 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
             memset(&xfer_ep0, 0, sizeof(xfer_ep0));
             xfer_ep0.buf = &u.cmd_nand_page_info;
             xfer_ep0.length = sizeof(u.cmd_nand_page_info);
+            xfer_ep0.user = (void *)(uintptr_t) setup->wValue;
+            xfer_ep0.complete = cmd_complete;
+            udc_ep_enqueue(0, &xfer_ep0);
+            return true;
+
+        case USB_VREQ_CMD_NAND_HWECC_SECTOR_WRITE:
+        case USB_VREQ_CMD_NAND_HWECC_SECTOR_READ:
+            if (setup->wLength != sizeof(u.cmd_nand_hwecc_info)) {
+                return false;
+            }
+            memset(&xfer_ep0, 0, sizeof(xfer_ep0));
+            xfer_ep0.buf = &u.cmd_nand_hwecc_info;
+            xfer_ep0.length = sizeof(u.cmd_nand_hwecc_info);
             xfer_ep0.user = (void *)(uintptr_t) setup->wValue;
             xfer_ep0.complete = cmd_complete;
             udc_ep_enqueue(0, &xfer_ep0);
@@ -490,11 +561,23 @@ static bool gadget_vendor_handler(const struct usb_setup_packet *setup)
             }
             break;
 
+        case USB_VREQ_GET_NAND_ID:
+            {
+                int chip_num = setup->wIndex;
+                if (chip_num == 0 || chip_num == 1) {
+                    uint64_t nand_id = nand_chip[chip_num].chip_id;
+                    udc_ep0_xfer(&nand_id, MIN(setup->wLength, sizeof(nand_id)));
+                    return true;
+                }
+            }
+            break;
+
         case USB_VREQ_GET_NAND_INFO:
             {
-                const nand_chip_t *chip = nand_info(setup->wIndex);
-                if (chip) {
-                    udc_ep0_xfer((void *) chip, MIN(setup->wLength, sizeof(*chip)));
+                int chip_num = setup->wIndex;
+                if (chip_num == 0 || chip_num == 1) {
+                    const nand_info_t *info = nand_chip[chip_num].info;
+                    udc_ep0_xfer((void *) info, MIN(setup->wLength, sizeof(*info)));
                     return true;
                 }
             }

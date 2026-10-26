@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -92,7 +93,7 @@ static bool match(void *left, void *right, const size_t len)
 
 void _early(void) // NOLINT
 {
-    uint8_t buf[16] __aligned(4);
+    alignas(4) uint8_t buf[16];
 
     latch_power();
     uart_init();

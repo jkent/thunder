@@ -7,23 +7,23 @@
 #include <stdint.h>
 
 #include "arm/cache.h"
-#include "driver/mmu.h"
+#include "arm/exception.h"
+#include "arm/irq.h"
+#include "arm/mmu.h"
 #include "driver/clock.h"
 #include "driver/dma.h"
 #include "driver/dram.h"
-#include "driver/irq.h"
 #include "driver/timer.h"
 #include "ktask.h"
 
 
-extern void exception_init(void);
-extern void app_main(void);
+extern void app_main(void *user);
 
 void register_app_main(void)
 {
     static ktask_t task;
     const ktask_info_t task_info = {
-        .fn = (ktask_fn_t) app_main,
+        .fn = app_main,
         .name = "app_main",
         .stack_size = 0x400,
         .priority = 0,

@@ -7,9 +7,13 @@
 #include "lib/asm.S"
 
 
+    .syntax unified
     .arm
 
 FUNC icache_enable
+    // drain write buffer
+    mcr     p15, 0, r0, c7, c10, 4
+
     // invalidate icache
     mcr     p15, 0, r0, c7, c5, 0
 

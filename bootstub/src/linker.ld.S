@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-STACK_SIZE = 16K;
+STACK_SIZE = 64K;
 
 ENTRY(_start)
 
@@ -20,8 +20,8 @@ PHDRS {
 SECTIONS
 {
     .entry : {
-        __init_start = .;
         __binary_start = .;
+        __init_start = .;
         KEEP(*_entry.S.o(.text .text.* .rodata .rodata.*))
         . = ALIGN(512);
         __init_end = .;
@@ -41,10 +41,11 @@ SECTIONS
     } >ram AT>ram :text
 
     .reloc : {
-        __rel_dyn_start = .;
         *(.rel.dyn)
-        __rel_dyn_end = .;
     } >ram AT>ram :text
+
+    __rel_dyn_start = ADDR(.rel.dyn);
+    __rel_dyn_end = __rel_dyn_start + SIZEOF(.rel.dyn);
 
     .got : {
         *(.got.plt)
@@ -53,15 +54,17 @@ SECTIONS
 
     .data : {
         *(.data .data.*)
+        *(.tdata .tdata.*)
         . = ORIGIN(ram) + 16K;
         __binary_end = .;
-    } >ram AT>ram :data
+    } >ram AT>ram :data =0xFFFFFFFF
 
     .bss (NOLOAD) : {
         __bss_start = .;
         *(.bss .bss.*)
         *(COMMON)
-        . = ALIGN(8);
+        *(.tbss .tbss.*)
+        *(.tcommon)
         __bss_end = .;
     } >ram AT>ram :data
 
@@ -73,8 +76,14 @@ SECTIONS
 
     .heap (NOLOAD) : {
         __heap_start = .;
-        . = ORIGIN(ram) + LENGTH(ram);
+        . = ORIGIN(ram) + LENGTH(ram) - 64K;
         __heap_end = .;
+    } >ram AT>ram :data
+
+    .vectors (NOLOAD) : {
+        __vectors_start = .;
+        . += 64K;
+        __vectors_end = .;
     } >ram AT>ram :data
 
     /DISCARD/ (NOLOAD) :  {

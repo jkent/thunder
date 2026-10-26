@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "arm/irq.h"
 #include "driver/dma.h"
-#include "driver/irq.h"
 #include "lib/io.h"
 #include "lib/macros.h"
 #include "mach/dma.h"

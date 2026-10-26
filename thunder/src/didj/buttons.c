@@ -21,6 +21,7 @@ void buttons_init(void)
     gpio_set_function(BTN_B, GPIO_FN_INPUT);
     gpio_set_function(BTN_HOME, GPIO_FN_INPUT);
     gpio_set_function(BTN_HINT, GPIO_FN_INPUT);
+    gpio_set_function(BTN_PAUSE, GPIO_FN_INPUT);
     gpio_set_function(BTN_BRIGHTNESS, GPIO_FN_INPUT);
     gpio_set_function(BTN_POWER, GPIO_FN_INPUT);
 }

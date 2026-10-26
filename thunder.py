@@ -12,6 +12,8 @@ from typing import NamedTuple
 import asyncclick as click
 import usb1
 
+from thunder.progress import Progress
+
 USB_EP_OUT = 0x01
 USB_EP_IN  = 0x82
 
@@ -29,32 +31,17 @@ USB_VREQ_CMD_NAND_RAW_PAGE_WRITE = 2
 USB_VREQ_CMD_NAND_RAW_PAGE_READ = 3
 USB_VREQ_CMD_NAND_ERASE_BLOCK = 4
 USB_VREQ_CMD_NAND_MARK_OKAY = 5
+USB_VREQ_CMD_NAND_HWECC_SECTOR_WRITE = 6
+USB_VREQ_CMD_NAND_HWECC_SECTOR_READ = 7
 
 USB_VREQ_GETSET_CMDLINE = 0
 USB_VREQ_GET_NAND_STATUS = 1
-USB_VREQ_GET_NAND_INFO = 2
+USB_VREQ_GET_NAND_ID = 2
+USB_VREQ_GET_NAND_INFO = 3
 
-class Progress:
-    def __init__(self, total):
-        self._total =  total or 1
-        self._value = 0
-    def __enter__(self):
-        return self
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_type is None:
-            self._value = self._total
-            self.update()
-        if self._value > 0:
-            print(file=stderr)
-        return False
-    def update(self):
-        percent = int((self._value / self._total) * 100)
-        bar = '#' * (percent // 2) + '-' * (50 - (percent // 2))
-        stderr.write(f'\r[{bar}] {percent: 3d}%')
-        stderr.flush()
-    def add(self, increment):
-        self._value += increment
-        self.update()
+cmd_nand_info = Struct('<iIiiii')
+cmd_nand_hwecc_info = Struct('<iIii')
+data_mem_info = Struct('<II')
 
 class USBDevice:
     def __init__(self, vendor_id, product_id):
@@ -125,6 +112,7 @@ class USBDevice:
 class ThunderUSB(USBDevice):
     def __init__(self):
         super().__init__(0x0403, 0x7BAD)
+        self.chip_num = 0
 
     async def cmd(self, req, index, data=b'', timeout=1000):
         await self.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
@@ -150,21 +138,21 @@ class ThunderUSB(USBDevice):
         await self.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
                              USB_VREQ_SET, req, index, data, timeout=timeout)
 
-    async def nand_status(self, chip_num):
-        data = await self.get(USB_VREQ_GET_NAND_STATUS, chip_num, 2)
+    async def nand_status(self):
+        data = await self.get(USB_VREQ_GET_NAND_STATUS, self.chip_num, 2)
         return int.from_bytes(data, 'little', signed=True)
 
-    async def nand_info(self, chip_num):
-        struct = Struct('<QQII4xHHHBBB')
+    async def nand_id(self):
+        data = await self.get(USB_VREQ_GET_NAND_ID, self.chip_num, 8)
+        return int.from_bytes(data, 'little')
+
+    async def nand_info(self):
+        struct = Struct('<QIHHBB')
         class NandInfo(NamedTuple):
-            id: int
             size: int
-            blocks: int
             block_size: int
-            pages_per_block: int
             page_size: int
             spare_size: int
-            chip_num: int
             col_cycles: int
             row_cycles: int
 
@@ -172,13 +160,15 @@ class ThunderUSB(USBDevice):
             def decode(cls, data):
                 return cls(*struct.unpack(bytes(data)))
 
-        data = await self.get(USB_VREQ_GET_NAND_INFO, chip_num, struct.size)
+        id = int.from_bytes(await self.get(USB_VREQ_GET_NAND_ID, self.chip_num, 8), 'little')
+        if id == 0:
+            return None
+
+        data = await self.get(USB_VREQ_GET_NAND_INFO, self.chip_num, struct.size)
         return NandInfo.decode(data)
 
 class RecursiveHelpGroup(click.Group):
     def format_help(self, ctx, formatter):
-        # 1. Render the standard help documentation for the current group
-        #super().format_help(ctx, formatter)
         self.format_usage(ctx, formatter)
         self.format_help_text(ctx, formatter)
         click.Command.format_options(self, ctx, formatter)
@@ -208,9 +198,6 @@ class RecursiveHelpGroup(click.Group):
                 continue
             commands.append((path, cmd))
         return commands
-
-cmd_nand_info = Struct('<Iiiiii')
-data_mem_info = Struct('<II')
 
 @click.group(cls=RecursiveHelpGroup)
 @click.pass_context
@@ -261,8 +248,11 @@ async def cli_mem_load(ctx, filename, address):
     await thunder.data_out(USB_VREQ_DATA_MEM_WRITE, 0, data_mem_info.pack(address, length), data)
 
 @cli.group('nand')
-async def cli_nand():
-    pass
+@click.option('-n', '--chip-num', type=int, default=0)
+@click.pass_context
+async def cli_nand(ctx, chip_num):
+    thunder = ctx.obj
+    thunder.chip_num = chip_num
 
 @cli_nand.group('block')
 async def cli_nand_block():
@@ -270,19 +260,20 @@ async def cli_nand_block():
 
 @cli_nand_block.command('erase')
 @click.argument('block', type=int)
-@click.option('-n', '--chip-num', type=int, default=0)
 @click.pass_context
-async def cli_nand_block_erase(ctx, block, chip_num):
+async def cli_nand_block_erase(ctx, block):
     thunder = ctx.obj
 
-    info = await thunder.nand_info(chip_num)
-    if info.page_size == 0:
+    info = await thunder.nand_info()
+    if info is None:
         print("Invalid NAND chip", file=stderr)
         exit(1)
 
-    row = info.pages_per_block * block
-    await thunder.cmd(USB_VREQ_CMD_NAND_ERASE_BLOCK, 0, cmd_nand_info.pack(0, chip_num, row, 0, 0, 0))
-    status = await thunder.nand_status(chip_num)
+    pages_per_block = info.block_size // info.page_size
+    row = block * pages_per_block
+
+    await thunder.cmd(USB_VREQ_CMD_NAND_ERASE_BLOCK, 0, cmd_nand_info.pack(thunder.chip_num, 0, row, 0, 0, 0))
+    status = await thunder.nand_status()
     if status < 0 or status & 1:
         print(f'Error erasing block {block}!', file=stderr)
 
@@ -296,55 +287,62 @@ async def cli_nand_block_mark():
 
 @cli_nand_block_mark.command('okay')
 @click.argument('block', type=int)
-@click.option('-n', '--chip-num', type=int, default=0)
 @click.pass_context
-async def cli_nand_block_mark_okay(ctx, block, chip_num):
+async def cli_nand_block_mark_okay(ctx, block):
     thunder = ctx.obj
 
-    info = await thunder.nand_info(chip_num)
-    if info.page_size == 0:
+    info = await thunder.nand_info()
+    if info is None:
         print("Invalid NAND chip", file=stderr)
         exit(1)
 
-    row = block * info.pages_per_block
-    await thunder.cmd(USB_VREQ_CMD_NAND_MARK_OKAY, 0, cmd_nand_info.pack(0, chip_num, row, 0, 0, 0))
+    pages_per_block = info.block_size // info.page_size
+    row = block * pages_per_block
+    await thunder.cmd(USB_VREQ_CMD_NAND_MARK_OKAY, 0, cmd_nand_info.pack(thunder.chip_num, 0, row, 0, 0, 0))
 
 @cli_nand_chip.command('erase')
-@click.option('-n', '--chip-num', type=int, default=0)
-@click.option('--yes-i-am-sure', is_flag=True)
+@click.option('--yes-really', is_flag=True)
 @click.pass_context
-async def cli_nand_chip_erase(ctx, chip_num, yes_i_am_sure):
+async def cli_nand_chip_erase(ctx, yes_really):
     thunder = ctx.obj
 
-    if not yes_i_am_sure:
-        print(f'Confirmation required to erase chip #{chip_num}!', file=stderr)
+    if not yes_really:
+        print(f'Confirmation required to erase chip #{thunder.chip_num}!', file=stderr)
         return
 
-    info = await thunder.nand_info(chip_num)
-    if info.page_size == 0:
+    info = await thunder.nand_info()
+    if info is None:
         print("Invalid NAND chip", file=stderr)
         exit(1)
 
+    pages_per_block = info.block_size // info.page_size
     for block in range(info.blocks):
-        row = info.pages_per_block * block
-        await thunder.cmd(USB_VREQ_CMD_NAND_ERASE_BLOCK, 0, cmd_nand_info.pack(0, chip_num, row, 0, 0, 0))
-        status = await thunder.nand_status(chip_num)
+        row = block * pages_per_block
+        await thunder.cmd(USB_VREQ_CMD_NAND_ERASE_BLOCK, 0, cmd_nand_info.pack(thunder.chip_num, 0, row, 0, 0, 0))
+        status = await thunder.nand_status()
         if status < 0 or status & 1:
             print(f'Error erasing block {block}!', file=stderr)
 
-@cli_nand.command('info')
-@click.option('-n', '--chip-num', type=int, default=0)
+@cli_nand.command('id')
 @click.pass_context
-async def cli_get_nand_info(ctx, chip_num):
+async def cli_get_nand_id(ctx):
     thunder = ctx.obj
 
-    info = await thunder.nand_info(chip_num)
-    id_string = info.id.to_bytes(8, 'little').hex(' ').upper()
-    print(f'id              : {id_string}')
+    id = await thunder.nand_id()
+    print(id.to_bytes(8, 'little').hex(' ').upper())
+
+@cli_nand.command('info')
+@click.pass_context
+async def cli_get_nand_info(ctx):
+    thunder = ctx.obj
+
+    info = await thunder.nand_info()
+    if info is None:
+        print("Invalid NAND chip", file=stderr)
+        exit(1)
+
     print(f'size            : {info.size >> 20} MiB')
-    print(f'blocks          : {info.blocks}')
     print(f'block_size      : {info.block_size >> 10} KiB')
-    print(f'pages per block : {info.pages_per_block}')
     print(f'page size       : {info.page_size}')
     print(f'spare_size      : {info.spare_size}')
 
@@ -356,25 +354,25 @@ async def cli_nand_raw():
 @click.argument('filename')
 @click.argument('first-page', type=int, default=0)
 @click.argument('page-count', type=int, default=None)
-@click.option('-n', '--chip-num', type=int, default=0)
-@click.option('--no-oob', is_flag=True)
+@click.option('--skip-oob', is_flag=True)
 @click.pass_context
-async def cli_nand_raw_dump(ctx, filename, first_page, page_count, chip_num, no_oob):
+async def cli_nand_raw_dump(ctx, filename, first_page, page_count, skip_oob):
     thunder = ctx.obj
 
-    info = await thunder.nand_info(chip_num)
-    if info.page_size == 0:
+    info = await thunder.nand_info()
+    if info is None:
         print("Invalid NAND chip", file=stderr)
         exit(1)
 
-    if no_oob:
+    pages_per_block = info.block_size // info.page_size
+    if skip_oob:
         row_size = info.page_size
     else:
         row_size = info.page_size + info.spare_size
     max_rows = (4 << 20) // row_size
 
     if page_count is None:
-        page_count = info.blocks * info.pages_per_block - first_page
+        page_count = info.blocks * pages_per_block - first_page
 
     with open(filename, 'wb') as f:
         row = first_page
@@ -383,7 +381,7 @@ async def cli_nand_raw_dump(ctx, filename, first_page, page_count, chip_num, no_
             while remaining_rows > 0:
                 chunk_rows = min(remaining_rows, max_rows)
                 await thunder.cmd(USB_VREQ_CMD_NAND_RAW_PAGE_READ, 0,
-                              cmd_nand_info.pack(0, chip_num, row, 0, row_size, chunk_rows))
+                              cmd_nand_info.pack(thunder.chip_num, 0, row, 0, row_size, chunk_rows))
                 length = chunk_rows * row_size
                 chunk = await thunder.data_in(USB_VREQ_DATA_MEM_READ, 0, data_mem_info.pack(0, length), length,
                                               timeout=8000)
@@ -397,18 +395,17 @@ async def cli_nand_raw_dump(ctx, filename, first_page, page_count, chip_num, no_
 @cli_nand_raw.command('load')
 @click.argument('filename')
 @click.argument('first-page', type=int, default=0)
-@click.option('-n', '--chip-num', type=int, default=0)
-@click.option('--no-oob', is_flag=True)
+@click.option('--skip-oob', is_flag=True)
 @click.pass_context
-async def cli_nand_raw_load(ctx, filename, first_page, chip_num, no_oob):
+async def cli_nand_raw_load(ctx, filename, first_page, skip_oob):
     thunder = ctx.obj
 
-    info = await thunder.nand_info(chip_num)
-    if info.page_size == 0:
-        print("No such NAND chip", file=stderr)
+    info = await thunder.nand_info()
+    if info is None:
+        print("Invalid NAND chip", file=stderr)
         exit(1)
 
-    if no_oob:
+    if skip_oob:
         row_size = info.page_size
     else:
         row_size = info.page_size + info.spare_size
@@ -429,8 +426,8 @@ async def cli_nand_raw_load(ctx, filename, first_page, chip_num, no_oob):
                 await thunder.data_out(USB_VREQ_DATA_MEM_WRITE, 0,
                                        data_mem_info.pack(0, length), chunk, timeout=8000)
                 await thunder.cmd(USB_VREQ_CMD_NAND_RAW_PAGE_WRITE, 0,
-                              cmd_nand_info.pack(0, chip_num, row, 0, row_size, chunk_rows))
-                status = await thunder.nand_status(chip_num)
+                              cmd_nand_info.pack(thunder.chip_num, 0, row, 0, row_size, chunk_rows))
+                status = await thunder.nand_status()
                 if status < 0 or status & 1:
                     print('Error writing!', file=stderr)
                     return
@@ -439,13 +436,91 @@ async def cli_nand_raw_load(ctx, filename, first_page, chip_num, no_oob):
                 remaining_rows -= chunk_rows
                 bar.add(chunk_rows)
 
-@cli_nand.command('rescan')
-@click.option('-n', '--chip-num', type=int, default=0)
+@cli_nand.group('hwecc')
+async def cli_nand_hwecc():
+    pass
+
+@cli_nand_hwecc.command('dump')
+@click.argument('filename')
+@click.argument('first-sector', type=int, default=0)
+@click.argument('sector-count', type=int, default=None)
 @click.pass_context
-async def cli_nand_rescan(ctx, chip_num):
+async def cli_nand_hwecc_dump(ctx, filename, first_sector, sector_count):
     thunder = ctx.obj
 
-    await thunder.cmd(USB_VREQ_CMD_NAND_RESCAN, chip_num)
+    info = await thunder.nand_info()
+    if info.size == 0:
+        print("Invalid NAND chip", file=stderr)
+        exit(1)
+
+    max_sectors = (4 << 20) // 512
+
+    if sector_count is None:
+        sector_count = info.size // 512 - first_sector
+
+    with open(filename, 'wb') as f:
+        sector = first_sector
+        remaining_sectors = sector_count
+        with Progress(sector_count) as bar:
+            while remaining_sectors > 0:
+                chunk_sectors = min(remaining_sectors, max_sectors)
+                await thunder.cmd(USB_VREQ_CMD_NAND_HWECC_SECTOR_READ, 0,
+                                  cmd_nand_hwecc_info.pack(thunder.chip_num, 0, sector, chunk_sectors))
+                length = chunk_sectors * 512
+                chunk = await thunder.data_in(USB_VREQ_DATA_MEM_READ, 0, data_mem_info.pack(0, length), length,
+                                              timeout=8000)
+                assert(len(chunk) == length)
+                status = await thunder.nand_status()
+                if status < 0 or status & 1:
+                    print('Error reading!', file=stderr)
+                    exit(1)
+                sector += chunk_sectors
+                remaining_sectors -= chunk_sectors
+                f.write(chunk)
+                bar.add(chunk_sectors)
+
+@cli_nand_hwecc.command('load')
+@click.argument('filename')
+@click.argument('first-sector', type=int, default=0)
+@click.pass_context
+async def cli_nand_hwecc_load(ctx, filename, first_sector):
+    thunder = ctx.obj
+
+    info = await thunder.nand_info()
+    if info.size == 0:
+        print("No such NAND chip", file=stderr)
+        exit(1)
+
+    max_sectors = (4 << 20) // 512
+
+    with open(filename, 'rb') as f:
+        size = os.fstat(f.fileno()).st_size
+        sector_count = (size + 512 - 1) // 512
+        sector = first_sector
+        remaining_sectors = sector_count
+        with Progress(sector_count) as bar:
+            while remaining_sectors > 0:
+                chunk_sectors = min(remaining_sectors, max_sectors)
+                length = chunk_sectors * 512
+                chunk = f.read(length).ljust(length, b'\xFF')
+                await thunder.data_out(USB_VREQ_DATA_MEM_WRITE, 0,
+                                       data_mem_info.pack(0, length), chunk, timeout=8000)
+                await thunder.cmd(USB_VREQ_CMD_NAND_HWECC_SECTOR_WRITE, 0,
+                                  cmd_nand_hwecc_info.pack(thunder.chip_num, 0, sector, chunk_sectors))
+                status = await thunder.nand_status()
+                if status < 0 or status & 1:
+                    print('Error while writing!', file=stderr)
+                    exit(1)
+                sector += chunk_sectors
+                remaining_sectors -= chunk_sectors
+                bar.add(chunk_sectors)
+
+@cli_nand.command('rescan')
+@click.pass_context
+async def cli_nand_rescan(ctx):
+    thunder = ctx.obj
+
+    await thunder.cmd(USB_VREQ_CMD_NAND_RESCAN, thunder.chip_num)
 
 @cli.command('run')
 @click.argument('address', type=int, default=0)

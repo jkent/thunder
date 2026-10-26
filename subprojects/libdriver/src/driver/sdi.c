@@ -13,9 +13,9 @@
 
 #include "arm.h"
 #include "arm/cache.h"
+#include "arm/irq.h"
 #include "driver/clock.h"
 #include "driver/dma.h"
-#include "driver/irq.h"
 #include "driver/sdi.h"
 #include "driver/timer.h"
 #include "lib/io.h"
