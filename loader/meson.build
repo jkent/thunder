@@ -13,9 +13,9 @@ subproject('picolibc', default_options: [
 ])
 
 dependencies = []
-dependencies += dependency('libdriver')
-dependencies += dependency('libmach')
-dependencies += dependency('libutil')
+dependencies += dependency('mach')
+dependencies += dependency('mach_api')
+dependencies += dependency('utils')
 dependencies += dependency('picolibc')
 
 linker_script = custom_target('linker_script',

@@ -1,0 +1,5 @@
+[wrap-file]
+directory = mach_api
+
+[provide]
+mach_api = mach_api_dep

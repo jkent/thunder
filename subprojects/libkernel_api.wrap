@@ -1,5 +1,0 @@
-[wrap-file]
-directory = libkernel_api
-
-[provide]
-libkernel_api = libkernel_api_dep

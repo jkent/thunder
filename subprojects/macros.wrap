@@ -1,0 +1,5 @@
+[wrap-file]
+directory = macros
+
+[provide]
+macros = macros_dep

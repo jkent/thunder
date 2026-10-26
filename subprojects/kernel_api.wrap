@@ -1,0 +1,5 @@
+[wrap-file]
+directory = kernel_api
+
+[provide]
+kernel_api = kernel_api_dep

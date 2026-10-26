@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
-project('libff', 'c',
+project('fatfs', 'c',
         version : '0.16.2',
         default_options : [
             'c_std=c17'
@@ -12,11 +12,11 @@ inc = include_directories(
     '.',
 )
 dependencies = []
-dependencies += dependency('libdriver')
-dependencies += dependency('libkernel_api')
+dependencies += dependency('mach')
+dependencies += dependency('kernel_api')
 dependencies += dependency('picolibc')
 
-fatfs = static_library('libff',
+fatfs = static_library('ff',
     'ff.c',
     'ffsystem.c',
     'ffunicode.c',

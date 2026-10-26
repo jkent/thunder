@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
-project('libdriver', 'c',
+project('mach', 'c',
     version : '0.0.0',
     default_options : [
         'c_std=c17'
@@ -10,13 +10,13 @@ project('libdriver', 'c',
 
 inc = include_directories('include')
 dependencies = []
-dependencies += dependency('libmach')
+dependencies += dependency('mach_api')
 build_deps = dependencies
-build_deps += dependency('libkernel_api')
-build_deps += dependency('libutil')
+build_deps += dependency('kernel_api')
+build_deps += dependency('utils')
 build_deps += dependency('picolibc')
 
-libdriver = static_library('libdriver',
+mach = static_library('mach',
     'src'/'driver'/'clock.c',
     'src'/'driver'/'dma.c',
     'src'/'driver'/'dp_didj.c',
@@ -46,8 +46,8 @@ libdriver = static_library('libdriver',
     install : false,
 )
 
-libdriver_dep = declare_dependency(
+mach_dep = declare_dependency(
     dependencies : dependencies,
     include_directories : inc,
-    link_with : [libdriver],
+    link_with : [mach],
 )

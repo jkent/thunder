@@ -1,5 +1,0 @@
-[wrap-file]
-directory = libmacro
-
-[provide]
-libmacro = libmacro_dep

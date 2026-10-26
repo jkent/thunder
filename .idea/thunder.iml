@@ -2,6 +2,8 @@
 <module version="4">
   <component name="AdditionalModuleElements">
     <content url="file://$MODULE_DIR$">
+      <excludeFolder url="file://$MODULE_DIR$/buildDir.loader" />
+      <excludeFolder url="file://$MODULE_DIR$/buildDir.thunder" />
       <excludeFolder url="file://$MODULE_DIR$/venv" />
     </content>
   </component>

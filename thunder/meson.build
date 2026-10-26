@@ -15,9 +15,9 @@ subproject('picolibc', default_options: [
 
 inc = include_directories('include')
 build_deps = []
-build_deps += dependency('libkernel')
-build_deps += dependency('libdriver')
-build_deps += dependency('libutil')
+build_deps += dependency('kernel')
+build_deps += dependency('mach')
+build_deps += dependency('utils')
 build_deps += dependency('picolibc')
 
 linker_script = custom_target('linker_script',

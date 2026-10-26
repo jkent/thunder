@@ -1,5 +1,0 @@
-[wrap-file]
-directory = libutil
-
-[provide]
-libutil = libutil_dep

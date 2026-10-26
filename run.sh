@@ -12,19 +12,19 @@ fi
 builddir="buildDir.$project"
 binary="$builddir/$project/$project.bin"
 if [ ! -f "$binary" ]; then
-    ./build.sh "$project" || echo "Project does not exist!" >&2 && exit 1
+    ./build.sh "$project" || (echo "Project does not exist!" >&2 && exit 1)
 fi
 
 if [ ! -d venv ]; then
     python -m venv venv
+    pip install asyncclick libusb1 pyserial
 fi
 . ./venv/bin/activate
 
 if lsusb -d 0403:7BAD > /dev/null; then
-    pip install asyncclick libusb1
     ./thunder.py mem load "$binary"
     ./thunder.py run
+    sleep 0.1
 else
-    pip install pyserial
     ./loader.py -P "$project" -b -w -f
 fi
