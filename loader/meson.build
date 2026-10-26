@@ -13,6 +13,7 @@ subproject('picolibc', default_options: [
 ])
 
 dependencies = []
+dependencies += dependency('libdriver')
 dependencies += dependency('libmach')
 dependencies += dependency('libutil')
 dependencies += dependency('picolibc')
@@ -29,15 +30,7 @@ elf = executable(meson.project_name()+'.elf',
         'src'/'early.S',
         'src'/'init.c',
         'src'/'main.c',
-        'src'/'dp_didj.c',
-        'src'/'dp_nc600.c',
-        'src'/'fb.c',
-        'src'/'nand.c',
-        'src'/'power.c',
-        'src'/'spi.c',
         'src'/'stdio.c',
-        'src'/'systick.c',
-        'src'/'timer.c',
     ],
     c_args : ['-mthumb'],
     dependencies : dependencies,

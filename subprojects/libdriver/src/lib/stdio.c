@@ -16,6 +16,7 @@ static int _putch(const char ch, FILE *file) // NOLINT
     if (ch == '\n') {
         uart0_putch((uint8_t)'\r', true);
     }
+
     uart0_putch(ch, true);
     return ch;
 }

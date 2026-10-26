@@ -6,11 +6,16 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "arm.h"
 #include "arm/cache.h"
 #include "arm/irq.h"
 #include "arm/mmu.h"
+#include "driver/dp.h"
+#include "driver/fb.h"
+#include "driver/nand.h"
+#include "driver/power.h"
 #include "lib/bch.h"
 #include "lib/io.h"
 #include "lib/macros.h"
@@ -18,12 +23,7 @@
 #include "mach/uart.h"
 
 #include "early.h"
-#include "dp.h"
-#include "fb.h"
 #include "math.h"
-#include "nand.h"
-#include "power.h"
-#include "string.h"
 
 
 #define DOWN_PORT GPIOC_BASE
@@ -72,7 +72,7 @@ void nand_boot(void)
             power_off();
         }
         if (sector++ == 32) {
-            length = *(uint32_t *) &data[4];
+            length = *(uint32_t *) &data[4] + 4;
         }
         if (p - data >= length) {
             break;

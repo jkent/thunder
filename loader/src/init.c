@@ -10,6 +10,9 @@
 #include "arm/exception.h"
 #include "arm/irq.h"
 #include "arm/mmu.h"
+#include "driver/timer.h"
+#include "driver/power.h"
+#include "driver/systick.h"
 #include "lib/io.h"
 #include "lib/macros.h"
 #include "mach/gpio.h"
@@ -17,10 +20,9 @@
 #include "mach/uart.h"
 
 #include "early.h"
-#include "power.h"
-#include "timer.h"
-#include "systick.h"
 
+
+#define SYSTICK_HZ 100
 
 #define DOWN_PORT   GPIOC_BASE
 #define DOWN_PIN    3
@@ -29,8 +31,8 @@ void systick_handler(void *user)
 {
     (void) user;
 
-    io_setbits32(SYSTICK_BASE + TIMER_CONTROL, TIMER_CONTROL_INTPEND);
-    power_task();
+    systick_clear();
+    power_task(SYSTICK_HZ);
 }
 
 void uart_init(void)
@@ -49,7 +51,8 @@ void init(void)
     mmu_init();
     exception_init();
     irq_init();
-    systick_init();
+    systick_init(SYSTICK_HZ);
+    systick_register_irq();
     timer_init();
     cpsr_clear(CPSR_I);
 

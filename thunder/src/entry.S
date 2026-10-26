@@ -123,6 +123,14 @@
     .endm
 
 FUNC _start
+    b   _entry
+END_FUNC _start
+
+DATA binary_header
+    .long 0
+END_DATA binary_header
+
+FUNC _entry
     /* SVC mode with IRQ/FIQ disabled */
     msr     cpsr_c, #(MODE_SVC | CPSR_I | CPSR_F)
 
@@ -143,4 +151,4 @@ FUNC _start
     mov     r1, #0
     bl      main
     b       .
-END_FUNC _start
+END_FUNC _entry

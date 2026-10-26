@@ -16,8 +16,6 @@ fi
 builddir="buildDir.$1"
 if [ ! -d "$builddir" ]; then
     meson setup --cross-file="$toolchain" "$builddir" || exit 1
-else
-    meson setup --cross-file="$toolchain" --reconfigure "$builddir" || exit 1
 fi
 
 ninja -C "$builddir" || exit 1

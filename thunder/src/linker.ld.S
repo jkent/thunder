@@ -22,8 +22,6 @@ SECTIONS
 {
     .text : {
         __binary_start = .;
-        LONG(0xEA000000); /* Skip the binary header */
-        LONG(__binary_end - __binary_start); /* Binary length */
         KEEP(*_entry.S.o(.text .text.* .rodata .rodata.*))
         *(.text .text.*)
     } >ram AT>ram :text

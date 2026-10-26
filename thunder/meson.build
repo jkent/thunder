@@ -5,6 +5,9 @@ cc = meson.get_compiler('c')
 objcopy = find_program('objcopy')
 objdump = find_program('objdump')
 
+add_global_arguments('-DUSE_DMA=1', language: 'c')
+add_global_arguments('-DUSE_KERNEL=1', language: 'c')
+
 subproject('picolibc', default_options: [
     'multilib=false',
     'picocrt=false',
@@ -50,7 +53,7 @@ custom_target(meson.project_name()+'.bin',
     build_by_default : true,
     input : pre_bin,
     output : meson.project_name()+'.bin',
-    command : ['append_crc32.py', '@INPUT@', '@OUTPUT@'],
+    command : ['bintool.py', '@INPUT@', '@OUTPUT@'],
 )
 
 custom_target(meson.project_name()+'.lst',

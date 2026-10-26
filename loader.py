@@ -4,12 +4,12 @@
 
 import argparse
 from serial import Serial
-from thunder.bootstub import BootStub
+from thunder.loader import Loader
 from thunder.builder import Builder
 from thunder.terminal import Terminal
 
 def main():
-    parser = argparse.ArgumentParser('bootstub.py', 'Load and run projects via UART')
+    parser = argparse.ArgumentParser('loader.py', 'Load and run projects via UART')
     parser.add_argument('-P', '--project', metavar='PROJ', default='thunder',
                         help='project to load, defaults to \'thunder\'')
     parser.add_argument('-b', '--build', action='store_true', default=False,
@@ -26,20 +26,20 @@ def main():
     args = parser.parse_args()
     sp = Serial(args.port)
 
-    bootstub = BootStub(sp)
-    bootstub.bootstrap(args.fast, args.wait_power)
+    loader = Loader(sp)
+    loader.bootstrap(args.fast, args.wait_power)
 
     if args.fast:
-        bootstub.change_baudrate(1500000)
+        loader.change_baudrate(1500000)
 
     builder = Builder(args.project)
     builder.run(args.build)
     with open(builder.binary, 'rb') as f:
-        bootstub.memory_load(f, 0)
-    bootstub.run(0)
+        loader.memory_load(f, 0)
+    loader.run(0)
 
     if args.terminal:
-        terminal = Terminal(bootstub.sp)
+        terminal = Terminal(loader.sp)
         terminal.run()
 
     sp.close()

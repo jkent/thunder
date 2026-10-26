@@ -1,5 +1,0 @@
-[wrap-file]
-directory = libpollux
-
-[provide]
-libpollux = libpollux_dep

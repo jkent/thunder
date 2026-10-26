@@ -20,9 +20,9 @@ class Builder:
             shutil.rmtree(self.builddir)
 
         if self.builddir.exists():
-            command = ['meson', 'setup', f'--cross-file="{self.toolchain}"', '--reconfigure', self.builddir]
+            command = ['meson', 'setup', f'--cross-file={self.toolchain}', '--reconfigure', self.builddir]
         else:
-            command = ['meson', 'setup', f'--cross-file={self.toolchain}"', self.builddir]
+            command = ['meson', 'setup', f'--cross-file={self.toolchain}', self.builddir]
 
         result = subprocess.check_call(command, cwd=ROOT_DIR)
         if result:

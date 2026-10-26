@@ -3,7 +3,7 @@
 
 from io import BytesIO
 from itertools import batched
-from os import path, SEEK_CUR, SEEK_END
+from os import SEEK_CUR, SEEK_END
 from sys import stderr
 from time import sleep
 from zlib import crc32
@@ -18,9 +18,9 @@ class PowerLossException(Exception):
 class CommunicationError(Exception):
     pass
 
-class BootStub:
+class Loader:
     def __init__(self, sp):
-        self.builder = Builder('bootstub')
+        self.builder = Builder('loader')
         self.builder.run()
         self.sp = sp
         self.sp.timeout = 0.5

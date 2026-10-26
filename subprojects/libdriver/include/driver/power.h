@@ -5,8 +5,5 @@
 
 #pragma once
 
-#include <stdint.h>
-
-
+void power_task(int hz);
 void power_off(void);
-void power_poll(uint32_t now);

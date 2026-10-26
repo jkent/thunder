@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #include "arm/irq.h"
-#include "driver/systimer.h"
+#include "driver/systick.h"
 
 #include "kcrit.h"
 #include "ktimer.h"
@@ -60,16 +60,16 @@ static inline void _ktimer_list_remove(ktimer_t **list, ktimer_t *timer) // NOLI
 
 void _ktimer_init(void) // NOLINT
 {
-    systimer_init(KTIMER_TICK_HZ);
-    irq_set_fiq(IRQN_SYSTIMER, true);
-    irq_enable(IRQN_SYSTIMER);
+    systick_init(KTIMER_TICK_HZ);
+    irq_set_fiq(IRQN_SYSTICK, true);
+    irq_enable(IRQN_SYSTICK);
 }
 
 void _ktimer_handler(void *arg) // NOLINT
 {
     (void) arg;
 
-    systimer_clear();
+    systick_clear();
     _ktimer_now += 1;
 
     _irq_context = true;
@@ -102,14 +102,14 @@ void ktimer_start(ktimer_t *timer, ktick_t ticks, bool periodic,
     timer->interval = periodic ? ticks : 0;
     timer->cb = cb;
     timer->user = user;
-    IRQN_CRITICAL_BEGIN(IRQN_SYSTIMER);
+    IRQN_CRITICAL_BEGIN(IRQN_SYSTICK);
     _ktimer_list_add_sorted(&_ktimers, timer);
-    IRQN_CRITICAL_END(IRQN_SYSTIMER);
+    IRQN_CRITICAL_END(IRQN_SYSTICK);
 }
 
 void ktimer_stop(ktimer_t *timer)
 {
-    IRQN_CRITICAL_BEGIN(IRQN_SYSTIMER);
+    IRQN_CRITICAL_BEGIN(IRQN_SYSTICK);
     _ktimer_list_remove(&_ktimers, timer);
-    IRQN_CRITICAL_END(IRQN_SYSTIMER);
+    IRQN_CRITICAL_END(IRQN_SYSTICK);
 }

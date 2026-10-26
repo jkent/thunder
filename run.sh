@@ -12,8 +12,7 @@ fi
 builddir="buildDir.$project"
 binary="$builddir/$project/$project.bin"
 if [ ! -f "$binary" ]; then
-    echo "Project binary does not exist!" >&2
-    exit 1
+    ./build.sh "$project" || echo "Project does not exist!" >&2 && exit 1
 fi
 
 if [ ! -d venv ]; then
@@ -27,5 +26,5 @@ if lsusb -d 0403:7BAD > /dev/null; then
     ./thunder.py run
 else
     pip install pyserial
-    ./bootstub.py -P "$project" -b -w -f
+    ./loader.py -P "$project" -b -w -f
 fi

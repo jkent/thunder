@@ -1,3 +1,6 @@
-buildDir/
+__pycache__/
+buildDir*/
 build/
+venv/
 *.bin
+*.pyc

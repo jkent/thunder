@@ -151,7 +151,7 @@ static void menu_task_fn(void *arg)
         uint32_t buttons = btn_debounce(buttons_read());
         uint32_t now = timer_get_us();
 
-        power_poll(now);
+        power_task(100);
         if (btn_repeat(&up_btn, now, buttons & BIT(BTN_U & 0x1F))) {
             menu_move(menu_data, -1);
         }
