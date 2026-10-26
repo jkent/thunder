@@ -9,15 +9,23 @@
 #include <stdint.h>
 
 
-typedef struct dp display_t;
+typedef struct fb fb_t;
+typedef struct dp dp_t;
 struct dp {
+    void (*init)(fb_t *fb);
     void (*backlight)(bool enable);
+    uint32_t clkgen0;
+    uint32_t clkgen1;
     uint16_t width;
     uint16_t height;
     uint16_t hbp;
     uint16_t hfp;
+    uint16_t hsw;
     uint16_t vbp;
     uint16_t vfp;
+    uint16_t vsw;
+    uint8_t bpp;
 };
 
-const display_t *display_init(void);
+extern const dp_t dp_didj;
+extern const dp_t dp_nc600;

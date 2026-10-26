@@ -42,13 +42,13 @@ static void con_update(void *arg)
     }
 }
 
-con_t *con_init(framebuffer_t *fb)
+con_t *con_init(fb_t *fb)
 {
     static con_t con;
 
     con.fb = fb;
-    con.cols = fb->display->width / FONT_WIDTH;
-    con.rows = fb->display->height / FONT_HEIGHT;
+    con.cols = fb->dp->width / FONT_WIDTH;
+    con.rows = fb->dp->height / FONT_HEIGHT;
     con.mem = calloc(con.rows * con.cols, 2);
     if (con.mem == NULL) {
         return NULL;

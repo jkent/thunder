@@ -9,7 +9,7 @@ ENTRY(_start)
 
 MEMORY
 {
-    ram (rwx) : ORIGIN = 0, LENGTH = 1M
+    ram (rwx) : ORIGIN = 0, LENGTH = 4M
 }
 
 PHDRS {

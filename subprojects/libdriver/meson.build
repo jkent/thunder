@@ -19,6 +19,8 @@ build_deps += dependency('picolibc')
 libdriver = static_library('libdriver',
     'src'/'driver'/'clock.c',
     'src'/'driver'/'dma.c',
+    'src'/'driver'/'dp_didj.c',
+    'src'/'driver'/'dp_nc600.c',
     'src'/'driver'/'dram.c',
     'src'/'driver'/'fb.c',
     'src'/'driver'/'gpio.c',

@@ -4,13 +4,13 @@
  */
 
 #include "didj/buttons.h"
+#include "driver/dp.h"
 #include "driver/fb.h"
 #include "driver/power.h"
 #include "driver/timer.h"
 #include "kernel.h"
 #include "lib/btn.h"
 #include "lib/con.h"
-#include "lib/display.h"
 #include "lib/menu.h"
 
 
@@ -136,8 +136,7 @@ static void menu_task_fn(void *arg)
 {
     (void) arg;
 
-    const display_t *display = display_init();
-    framebuffer_t *fb = framebuffer_init(display);
+    fb_t *fb = fb_init(&dp_didj);
     con_t *con = con_init(fb);
     menu_data_t *menu_data = menu_init(con, &menu_root);
 

@@ -10,7 +10,7 @@
 
 typedef struct con con_t;
 struct con {
-    framebuffer_t *fb;
+    fb_t *fb;
     uint16_t *mem;
     int rows;
     int cols;
@@ -22,7 +22,7 @@ struct con {
     void *user;
 };
 
-con_t *con_init(framebuffer_t *fb);
+con_t *con_init(fb_t *fb);
 void con_clear(con_t *con);
 void con_setpos(con_t *con, int col, int row);
 void con_setattr(con_t *con, int fg, int bg);

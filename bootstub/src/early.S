@@ -114,7 +114,7 @@ Inputs:
     r6 : memory base
     r7 : memory size
 Outputs:
-    r5 : memory base + memory size - 1 MiB
+    r5 : memory base + memory size - 4 MiB
 Clobbers:
     r0-r3
 */
@@ -122,8 +122,8 @@ Clobbers:
 
     movs    r5, r6
     adds    r5, r7
-    movs    r0, #1
-    lsls    r0, #20         /* 1 MiB */
+    movs    r0, #4
+    lsls    r0, #20         /* 4 MiB */
     subs    r5, r0
 
     movs    r0, #0          /* origin */

@@ -24,7 +24,7 @@
 
         /* Get new base and calculate relocation */
         mov     r5, #32                 /* get memory size in MiB */
-        sub     r5, r5, #1              /* subtract for working size */
+        sub     r5, r5, #4              /* subtract for working size */
         lsl     r5, r5, #20             /* convert value to bytes */
         sub     r6, r5, r6              /* relocation (new_base - original_base) */
 

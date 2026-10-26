@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "lib/display.h"
+#include "driver/dp.h"
 
 
 #define COLOR_BLACK         0
@@ -25,12 +25,13 @@
 #define COLOR_YELLOW        14
 #define COLOR_WHITE         15
 
-typedef struct framebuffer framebuffer_t;
-struct framebuffer {
-    const display_t *display;
+typedef struct fb fb_t;
+struct fb {
+    const dp_t *dp;
     uint8_t *mem;
     int width;
     int height;
+    int bpp;
 };
 
-framebuffer_t *fb_init(const display_t *display);
+extern fb_t *fb_init(const dp_t *dp);

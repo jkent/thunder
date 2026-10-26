@@ -20,12 +20,12 @@
 #define TT_DOMAIN(n) (n << 5)
 #define TT_AP(n) (n << 10)
 
-extern char __binary_start[]; // NOLINT
-static uint32_t alignas(16384) ttb[4096];
+extern char __vectors_start[]; // NOLINT
+alignas(16384) static uint32_t ttb[4096];
 
 void mmu_init(void)
 {
-    bool shadow = ((uintptr_t) __binary_start & 0x80000000) == 0;
+    bool shadow = ((uintptr_t) __vectors_start & 0x80000000) == 0;
 
     if (shadow) {
         /* MCU-Y */
@@ -59,8 +59,8 @@ void mmu_init(void)
                 TT_NCNB | TT_DOMAIN(0) | TT_AP(3) | TT_SECT;
     }
 
-    /* Map ourself to last 1 MiB so high vectors can be used */
-    ttb[4095] = ((uintptr_t) __binary_start & 0xfff00000) |
+    /* Map last 1 MiB so high vectors can be used */
+    ttb[4095] = ((uintptr_t) __vectors_start & 0xfff00000) |
             TT_NCNB | TT_DOMAIN(0) | TT_AP(3) | TT_SECT;
 
     set_dacr(3);
