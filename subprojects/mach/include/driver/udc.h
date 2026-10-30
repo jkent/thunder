@@ -57,12 +57,13 @@ struct udc_xfer {
     int address;
     int status;
     udc_xfer_t *next;
-    void (*complete)(udc_gadget_t *gadget, const udc_xfer_t *xfer);
+    void (*complete)(udc_gadget_t *gadget, udc_xfer_t *xfer);
     bool zero;
 };
 
 /* udc operations */
 void udc_init(void);
+void udc_reset(void);
 void udc_task(ktick_t ticks);
 void udc_bind(udc_gadget_t *new_gadget);
 bool udc_get_vbus(void);

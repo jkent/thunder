@@ -9,15 +9,15 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "driver/timer.h"
+#include "driver/spi.h"
+#include "gfx/dp.h"
 #include "lib/io.h"
 #include "lib/macros.h"
 #include "mach/alive.h"
 #include "mach/dpc.h"
 #include "mach/gpio.h"
 
-#include "driver/dp.h"
-#include "driver/timer.h"
-#include "driver/spi.h"
 
 
 #define CHIPID              0x96

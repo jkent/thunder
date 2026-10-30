@@ -21,7 +21,7 @@ class CommunicationError(Exception):
 class Loader:
     def __init__(self, sp):
         self.builder = Builder('loader')
-        self.builder.run()
+        self.builder.build()
         self.sp = sp
         self.sp.timeout = 0.5
         self._wait_power = False
@@ -64,8 +64,7 @@ class Loader:
                                     remaining -= 512
                                     bar.add(512)
                             self._check_ok(False)
-                self.run()
-                #self._check_ok()
+                self.exec()
             except CommunicationError:
                 print('Communication error', file=stderr)
                 exit(1)
@@ -182,7 +181,7 @@ class Loader:
         self.sp.write((b'aS' if absolute else b'as') + address.to_bytes(4, 'little'))
         self._check_ok()
 
-    def run(self, address=None):
+    def exec(self, address=None):
         if address is not None:
             self.address_set(address)
         self.change_baudrate(115200, True)

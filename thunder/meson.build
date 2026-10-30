@@ -15,15 +15,16 @@ subproject('picolibc', default_options: [
 
 inc = include_directories('include')
 build_deps = []
+build_deps += dependency('gfx')
 build_deps += dependency('kernel')
 build_deps += dependency('mach')
-build_deps += dependency('utils')
 build_deps += dependency('picolibc')
+build_deps += dependency('utils')
 
 linker_script = custom_target('linker_script',
     input : 'src/linker.ld.S',
     output : 'linker.ld',
-    command : [cc.cmd_array(), '-E', '-P', '-x', 'c', '@INPUT@', '-o', '@OUTPUT@']
+    command : [cc.cmd_array(), '-D__LINKER__', '-E', '-P', '-x', 'c', '@INPUT@', '-o', '@OUTPUT@']
 )
 
 elf = executable(meson.project_name()+'.elf',
@@ -33,6 +34,7 @@ elf = executable(meson.project_name()+'.elf',
         'src'/'main.c',
         'src'/'didj'/'buttons.c',
         'src'/'thunder_gadget.c',
+        'src'/'thunder_requests.c',
         'src'/'menu_task.c',
     ],
     dependencies : build_deps,

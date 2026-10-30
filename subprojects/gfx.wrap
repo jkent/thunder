@@ -1,0 +1,5 @@
+[wrap-file]
+directory = gfx
+
+[provide]
+gfx = gfx_dep

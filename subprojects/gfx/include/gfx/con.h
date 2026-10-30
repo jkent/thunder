@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "driver/fb.h"
+#include "gfx/fb.h"
 
 
 typedef struct con con_t;

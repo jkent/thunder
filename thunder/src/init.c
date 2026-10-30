@@ -33,7 +33,6 @@ void register_app_main(void)
 
 void _init(void)
 {
-    icache_enable();
     mmu_init();
     timer_init();
 

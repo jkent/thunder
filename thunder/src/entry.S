@@ -4,7 +4,9 @@
  */
 
 #include "arm.h"
+#include "entry.h"
 #include "lib/asm.S"
+#include "mach/mcuy.h"
 
     .syntax unified
     .text
@@ -24,7 +26,7 @@
 
         /* Get new base and calculate relocation */
         mov     r5, #32                 /* get memory size in MiB */
-        sub     r5, r5, #4              /* subtract for working size */
+        sub     r5, r5, #WORKING_SIZE   /* subtract for working size (in MiB) */
         lsl     r5, r5, #20             /* convert value to bytes */
         sub     r6, r5, r6              /* relocation (new_base - original_base) */
 
@@ -91,6 +93,38 @@
 2:
     .endm
 
+DATA entry_info section=.bss align=4
+    .word   0   /* memory base */
+    .word   0   /* memory size */
+    .word   0   /* thunder base */
+    .word   0   /* thunder size */
+END_DATA entry_info
+
+    .macro detect_entry_info
+1:      adr     r0, 1b
+        and     r0, #1<<31
+
+        ldr     r1, =MCUY_BASE
+        ldr     r1, [r1, #MCUY_CFG]
+        and     r2, r1, #3
+        add     r2, #20
+        tst     r1, #BIT(3)
+        addeq   r2, #1
+        mov     r1, #BIT(3)
+        lsl     r1, r2
+
+        mov     r3, #WORKING_SIZE
+        lsl     r3, #20
+        add     r2, r0, r1
+        sub     r2, r3
+
+        ldr     r12, =entry_info
+        str     r0, [r12, #0]
+        str     r1, [r12, #4]
+        str     r2, [r12, #8]
+        str     r3, [r12, #12]
+    .endm
+
     .macro setup_stacks
         msr     cpsr_c, #(MODE_IRQ | CPSR_I | CPSR_F)
         ldr     sp, =__stack
@@ -127,7 +161,7 @@ FUNC _start
 END_FUNC _start
 
 DATA binary_header
-    .long 0
+    .word   0   /* binary size */
 END_DATA binary_header
 
 FUNC _entry
@@ -139,11 +173,12 @@ FUNC _entry
     mcr     p15, 0, r0, c1, c0, 0 // sctlr
 
     relocate
+    bl      icache_enable
     apply_fixups
     clear_bss
-    clear_faults
+    detect_entry_info
     setup_stacks
-    bl      icache_enable
+    clear_faults
     call_constructors
 
     bl      _init

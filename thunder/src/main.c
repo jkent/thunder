@@ -11,11 +11,10 @@
 #include "driver/uart.h"
 #include "driver/uart_fifo.h"
 #include "driver/udc.h"
-
 #include "kernel.h"
 
+#include "thunder.h"
 
-extern udc_gadget_t thunder_gadget;
 
 extern void register_menu_task(void);
 

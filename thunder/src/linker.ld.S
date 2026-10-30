@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: MIT
  */
 
-STACK_SIZE = 64K;
+#include "entry.h"
 
 ENTRY(_start)
 
 MEMORY
 {
-    ram (rwx) : ORIGIN = 0, LENGTH = 4M
+    ram (rwx) : ORIGIN = 0, LENGTH = WORKING_SIZE << 20
 }
 
 PHDRS {
@@ -79,12 +79,6 @@ SECTIONS
         __bss_end = .;
     } >ram AT>ram :data
 
-    .stack (NOLOAD) : {
-        . = ALIGN(8);
-        . += STACK_SIZE;
-        __stack = .;
-    } >ram AT>ram :data
-
     .heap (NOLOAD) : {
         __heap_start = .;
         . = ORIGIN(ram) + LENGTH(ram) - 64K;
@@ -94,7 +88,7 @@ SECTIONS
     .vectors (NOLOAD) : {
         __vectors_start = .;
         . += 64K;
-        __vectors_end = .;
+        __stack = .;
     } >ram AT>ram :data
 
     /DISCARD/ (NOLOAD) : {

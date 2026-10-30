@@ -4,14 +4,14 @@
  */
 
 #include "didj/buttons.h"
-#include "driver/dp.h"
-#include "driver/fb.h"
+#include "gfx/con.h"
+#include "gfx/dp.h"
+#include "gfx/fb.h"
+#include "gfx/menu.h"
 #include "driver/power.h"
 #include "driver/timer.h"
 #include "kernel.h"
 #include "lib/btn.h"
-#include "lib/con.h"
-#include "lib/menu.h"
 
 
 static menu_t menu_root;

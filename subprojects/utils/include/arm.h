@@ -183,7 +183,7 @@ static inline void isb(void)
     __asm__ __volatile__ ("mov pc, pc");
 }
 
-static inline void dsb(void)
+static inline void dwb(void)
 {
     __asm__ __volatile__("mcr p15, 0, r0, c7, c10, 4");
 }

@@ -7,7 +7,7 @@
 
 #include <stdbool.h>
 
-#include "lib/con.h"
+#include "gfx/con.h"
 
 
 typedef enum menu_item_type menu_item_type_t;

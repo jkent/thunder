@@ -101,4 +101,4 @@ struct atag_cmdline {
     char cmdline[0];
 };
 
-void *build_atags(const char *cmdline);
+void *build_atags(const char *cmdline, size_t cmdline_len);

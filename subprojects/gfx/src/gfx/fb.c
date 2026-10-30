@@ -8,8 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "driver/dp.h"
-#include "driver/fb.h"
+#include "gfx/dp.h"
+#include "gfx/fb.h"
 #include "lib/io.h"
 #include "mach/alive.h"
 #include "mach/dpc.h"

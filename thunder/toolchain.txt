@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 [constants]
-arch = ['-march=armv5te', '-mtune=arm926ej-s', '-mthumb', '-mfloat-abi=soft']
+arch = ['-march=armv5te', '-mtune=arm926ej-s', '-mthumb', '-mthumb-interwork', '-mfloat-abi=soft']
 specs = ['-specs=sync-none.specs']
 cflags = ['-Os', '-g3', '-DNDEBUG', '-nolibc', '-nostdlib', '-ffreestanding', '-fPIE']
 triplet = 'arm-none-eabi-'

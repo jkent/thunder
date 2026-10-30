@@ -2,546 +2,343 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
-import asyncio
+import argparse
+import atexit
+import io
 import os
-import struct
-from struct import Struct
-from sys import stderr
-from typing import NamedTuple
+import sys
+import threading
+from io import BytesIO
+from pathlib import Path
+from time import time
 
-import asyncclick as click
-import usb1
+from cmd2 import with_argparser, Cmd, Color, stylize, Cmd2ArgumentParser
+from prompt_toolkit.application import get_app
+from prompt_toolkit.formatted_text import AnyFormattedText
+from rich.style import Style
+from serial import Serial
 
-from thunder.progress import Progress
+from thunder import Loader, Builder, Statusbar, Terminal, Thunder, hexdump, format_size, scan_size
 
-USB_EP_OUT = 0x01
-USB_EP_IN  = 0x82
 
-USB_VREQ_DATA = 0
-USB_VREQ_CMD = 1
-USB_VREQ_GET = 2
-USB_VREQ_SET = 3
+class ThunderApp(Cmd):
+    def __init__(self) -> None:
+        super().__init__(
+            auto_suggest=True,
+            allow_cli_args=False,
+            allow_redirection=False,
+            enable_bottom_toolbar=True,
+            persistent_history_file='thunder.history',
+            refresh_interval=0.25,
+            shortcuts={'?': 'help'},
+        )
 
-USB_VREQ_DATA_MEM_WRITE = 0
-USB_VREQ_DATA_MEM_READ = 1
+        self.scripts_add_to_history = False
 
-USB_VREQ_CMD_RUN = 0
-USB_VREQ_CMD_NAND_RESCAN = 1
-USB_VREQ_CMD_NAND_RAW_PAGE_WRITE = 2
-USB_VREQ_CMD_NAND_RAW_PAGE_READ = 3
-USB_VREQ_CMD_NAND_ERASE_BLOCK = 4
-USB_VREQ_CMD_NAND_MARK_OKAY = 5
-USB_VREQ_CMD_NAND_HWECC_SECTOR_WRITE = 6
-USB_VREQ_CMD_NAND_HWECC_SECTOR_READ = 7
+        threading.excepthook = lambda e: self.add_alert(msg=self.format_exception(e.exc_value))
 
-USB_VREQ_GETSET_CMDLINE = 0
-USB_VREQ_GET_NAND_STATUS = 1
-USB_VREQ_GET_NAND_ID = 2
-USB_VREQ_GET_NAND_INFO = 3
+        Cmd.DEFAULT_CATEGORY = ''
+        del Cmd.do_alias
+        del Cmd.do_edit
+        del Cmd.do_run_pyscript
+        del Cmd.do_run_script
+        del Cmd.do_macro
+        del Cmd.do_shell
+        del Cmd.do_shortcuts
 
-cmd_nand_info = Struct('<iIiiii')
-cmd_nand_hwecc_info = Struct('<iIii')
-data_mem_info = Struct('<II')
-
-class USBDevice:
-    def __init__(self, vendor_id, product_id):
-        self.context = usb1.USBContext()
-
-        self.handle = self.context.openByVendorIDAndProductID(vendor_id, product_id)
-        if not self.handle:
-            raise RuntimeError("Device not found")
-        self.handle.claimInterface(0)
-
-        self._stop_event = asyncio.Event()
-        self._usb_thread = asyncio.to_thread(self._usb_event_loop)
-        asyncio.create_task(self._usb_thread)
-
-    def close(self):
-        self._stop_event.set()
-        if self.handle:
-            self.handle.releaseInterface(0)
-            self.handle.close()
-        self.context.close()
-
-    def _usb_event_loop(self):
-        while not self._stop_event.is_set():
-            self.context.handleEventsTimeout(tv=0.1)
-
-    def _callback(self, transfer):
-        '''Called by the background thread when data arrives.'''
-        status = transfer.getStatus()
-        loop, future = transfer.getUserData()
-        if status == usb1.TRANSFER_COMPLETED:
-            length = transfer.getActualLength()
-            data = transfer.getBuffer()
-            loop.call_soon_threadsafe(future.set_result, (length, data))
-        else:
-            loop.call_soon_threadsafe(
-                future.set_exception,
-                RuntimeError(f'USB Transfer failed with status: {status}')
+        self.intro = (
+            stylize("                                   \n"
+                "  .-----------------------------.  \n" 
+                "  | Welcome to the Thunder CLI! |  \n"
+                "  '-----------------------------'  \n"
+                "                                   ",
+                style=Style(color=Color.BRIGHT_YELLOW, bgcolor=Color.BLACK, bold=True),
+            ) + "\n"
+                "Type \"help\" for a list of commands\n"
+        )
+        self.prompt = (
+            stylize(
+                "Thunder> ",
+                style=Style(color=Color.BRIGHT_YELLOW, bgcolor=Color.DEFAULT)
             )
+        )
 
-    async def bulk_xfer(self, endpoint, data_or_length, zero=False, timeout=1000):
-        loop = asyncio.get_running_loop()
-        future = loop.create_future()
-        transfer = self.handle.getTransfer()
-        transfer.setBulk(endpoint, data_or_length, callback=self._callback, user_data=(loop, future), timeout=timeout)
-        if zero:
-            transfer.setAddZeroPacket(True)
-        transfer.submit()
+        self._toolbar = None
+        self._toolbar_last_switch = time()
+        self._toolbar_lock = threading.Lock()
+
+        self._thunder = Thunder()
+
+
+    def get_bottom_toolbar(self) -> AnyFormattedText:
+        if self._toolbar is None or self._toolbar.is_done() or time() > self._toolbar_last_switch + 2:
+            self._toolbar = Statusbar.next_task()
+            self._toolbar_last_switch = time()
+
+        status, progress = self._toolbar.get_items() if self._toolbar else ('', '')
+
+        cols = get_app().output.get_size().columns
+        spacer_size = cols - len(status) - len(progress)
+        if spacer_size < 1:
+            spacer_size = 1
+        spacer = ' ' * spacer_size
+
+        return [('bg:ansibrightgreen ansiblack bold', status + spacer + progress)]
+
+    def do_usb_reset(self, args):
+        '''Performs a USB bus reset.'''
+        self._thunder.usb_reset()
+
+    @staticmethod
+    def _bootstrap_parser() -> Cmd2ArgumentParser:
+        parser = Cmd2ArgumentParser(description='bootstrap', add_help=False)
+        parser.add_argument('-p', '--port', type=str, default=None,
+                            help='serial port device')
+        parser.add_argument('-r', '--rebuild', action='store_true', default=False,
+                            help='rebuild thunder before booting')
+        parser.add_argument('-n', '--now', action='store_true', default=False,
+                            help='don\'t wait for CTS high state')
+        parser.add_argument('-s', '--slow', action='store_true', default=False,
+                            help='bootstrap at 115200 baud')
+        return parser
+
+    @with_argparser(_bootstrap_parser)
+    def do_bootstrap(self, args):
         try:
-            return await future
-        except asyncio.CancelledError:
-            transfer.cancel()
-            raise
+            if self._thunder.loopback(b'alive') == bytearray(b'alive'):
+                self.perror('Already bootstrapped!')
+                return
+        except RuntimeError as e:
+            pass
 
-    async def ctrl_xfer(self, bmRequestType, bRequest, wValue, wIndex, data_or_length, timeout=1000):
-        loop = asyncio.get_running_loop()
-        future = loop.create_future()
-        transfer = self.handle.getTransfer()
-        transfer.setControl(request_type=bmRequestType, request=bRequest, value=wValue, index=wIndex,
-                            buffer_or_len=data_or_length, callback=self._callback, user_data=(loop, future),
-                            timeout=timeout)
-        transfer.submit()
+        port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
+        serial = Serial(port)
+        loader = Loader(serial)
+        loader.bootstrap(not args.slow, not args.now)
+        if not args.slow:
+            loader.change_baudrate(1500000)
+        builder = Builder('thunder')
+        if not builder.binary.exists() or args.rebuild:
+            builder.build(args.rebuild)
+        self.pfeedback('Loading Thunder...', style='yellow')
+        with builder.binary.open('rb') as f:
+            loader.memory_load(f, 0)
+        loader.exec(0)
+        serial.close()
+
+    @staticmethod
+    def _mem_parser() -> Cmd2ArgumentParser:
+        parser = Cmd2ArgumentParser(description='memory commands', add_help=False)
+        subparsers = parser.add_subparsers(title='subcommands', dest='subcommand', required=True)
+
+        dump_parser = subparsers.add_parser('dump', add_help=False,
+                                            help='dump memory')
+        dump_parser.add_argument('--file', '-f', type=Path,
+                                 help='dump to file')
+        dump_parser.add_argument('address', nargs='?', metavar='ADDRESS',
+                                 type=lambda n: int(n, 0), default=None,
+                                 help='starting address, defaults to mem base')
+        dump_parser.add_argument('length', nargs='?', metavar='LENGTH',
+                                 type=scan_size, default=None,
+                                 help='number of bytes to dump')
+
+        fill_parser = subparsers.add_parser('fill', add_help=False,
+                                            help='fill memory with value')
+        fill_parser.add_argument('address', nargs='?', metavar='ADDRESS',
+                                 type=lambda n: int(n, 0), default=None,
+                                 help='starting address, defaults to mem base')
+        fill_parser.add_argument('length', nargs='?', metavar='LENGTH',
+                                 type=scan_size, default=1<<20,
+                                 help='number of bytes, defaults to 1 MiB')
+        fill_parser.add_argument('value', nargs='?', metavar='BYTE',
+                                 type=lambda n: int(n, 0), default=0x00,
+                                 help='fill byte, defaults to 0x00')
+
+        info_parser = subparsers.add_parser('info', add_help=False,
+                                            help='show memory information')
+
+        load_parser = subparsers.add_parser('load', add_help=False,
+                                            help='load memory')
+        load_parser.add_argument('-f', '--file', type=Path,
+                                 help='load from file')
+        load_parser.add_argument('address', nargs='?', metavar='ADDRESS',
+                                 type=lambda n: int(n, 0), default=None,
+                                 help='starting address, defaults to mem base')
+        load_parser.add_argument('length', nargs='?', metavar='LENGTH',
+                                 type=lambda n: int(n, 0), default=None,
+                                 help='number of bytes to load, defaults to file size')
+        return parser
+
+    @with_argparser(_mem_parser)
+    def do_mem(self, args: argparse.Namespace):
+        '''Commands that act on DRAM.'''
+        getattr(self, 'mem_' + args.subcommand)(args)
+
+    def mem_dump(self, args):
+        if args.file is not None:
+            f = args.file.open('wb')
+            length = args.length or (32 << 20)
+        else:
+            f = BytesIO()
+            length = args.length or 256
+        address = args.address or 0
+
+        def task():
+            with f:
+                remaining = length
+                with Statusbar(f'Dumping memory to {args.file or 'console'}', length) as bar:
+                    for offset in range(0, length, 256<<10):
+                        increment = min(remaining, 256<<10)
+                        f.write(self._thunder.mem_read(address + offset, increment))
+                        remaining -= increment
+                        bar.add(increment)
+                if isinstance(f, io.BytesIO):
+                    f.seek(0)
+                    self.ppaged(hexdump(f, address, length))
+
+        if args.file is None:
+            task()
+            return
+
+        threading.Thread(target=task, daemon=True).start()
+
+    def mem_fill(self, args: argparse.Namespace):
+        length = args.length or 256<<10
+        address = args.address or 0
+        value = args.value or 0xFF
+
+        def task():
+            with Statusbar(f'Filling memory with {args.value:02X}'):
+                self._thunder.mem_fill(address, length, value)
+
+        threading.Thread(target=task, daemon=True).start()
+
+    def mem_info(self, args: argparse.Namespace):
+        def task():
+            with Statusbar('Fetching memory info'):
+                info = self._thunder.mem_info()
+                print(f'Base:       0x{info.base:08X}')
+                print(f'Size:       {format_size(info.size)}')
+                print(f'Reserved:   0x{info.working_base:08X}-0x{info.working_base + info.working_size:08X}')
+        threading.Thread(target=task, daemon=True).start()
+
+    def mem_load(self, args: argparse.Namespace):
+        address = args.address or 0
+        f = args.file.open('rb')
+        length = args.length or os.fstat(f.fileno()).st_size
+
+        def task():
+            with f:
+                remaining = length
+                with Statusbar(f'Loading memory from {args.file}', length) as bar:
+                    offset = 0
+                    while chunk := f.read(min(remaining, 256<<10)):
+                        self._thunder.mem_write(address + offset, chunk)
+                        remaining -= len(chunk)
+                        offset += len(chunk)
+                        bar.add(len(chunk))
+
+        threading.Thread(target=task, daemon=True).start()
+
+    def do_power_off(self, args):
+        self._thunder.power_off()
+
+    @staticmethod
+    def _reload_parser() -> Cmd2ArgumentParser:
+        parser = Cmd2ArgumentParser(description='reload thunder', add_help=False)
+        parser_exclusive_group = parser.add_mutually_exclusive_group(required=False)
+        parser_exclusive_group.add_argument('-n', '--no-build', action='store_true', default=False,
+                                            help='don\'t build unless necessary')
+        parser_exclusive_group.add_argument('-r', '--rebuild', action='store_true', default=False,
+                                            help='force a full rebuild')
+        return parser
+
+    @with_argparser(_reload_parser)
+    def do_reload(self, args: argparse.Namespace):
+        '''Builds and relaunches Thunder and Thunder CLI.'''
+        builder = Builder('thunder')
+
+        if not builder.binary.exists or not args.no_build:
+            self.pfeedback('Building Thunder', style='yellow')
+            try:
+                os.environ['CLICOLOR_FORCE'] = '1'
+                if builder.build(args.rebuild) != 0:
+                    self.perror('Error building Thunder')
+            except Exception as e:
+                self.pexcept(e)
+
         try:
-            return await future
-        except asyncio.CancelledError:
-            transfer.cancel()
-            raise
-
-class ThunderUSB(USBDevice):
-    def __init__(self):
-        super().__init__(0x0403, 0x7BAD)
-        self.chip_num = 0
-
-    async def cmd(self, req, index, data=b'', timeout=1000):
-        await self.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
-                             USB_VREQ_CMD, req, index, data, timeout=timeout)
-
-    async def data_in(self, req, index, data, length, timeout=1000):
-        await self.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
-                             USB_VREQ_DATA, req, index, data, timeout=timeout)
-        length, data = await self.bulk_xfer(USB_EP_IN, length, timeout=timeout)
-        return bytes(data[:length])
-
-    async def data_out(self, req, index, data, chunk, timeout=1000):
-        await self.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
-                             USB_VREQ_DATA, req, index, data, timeout=timeout)
-        await self.bulk_xfer(USB_EP_OUT, chunk, timeout=timeout)
-
-    async def get(self, req, index, length, timeout=1000):
-        length, data = await self.ctrl_xfer(usb1.ENDPOINT_IN | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
-                                            USB_VREQ_GET, req, index, length, timeout=timeout)
-        return bytes(data[:length])
-
-    async def set(self, req, index, data, timeout=1000):
-        await self.ctrl_xfer(usb1.ENDPOINT_OUT | usb1.REQUEST_TYPE_VENDOR | usb1.RECIPIENT_DEVICE,
-                             USB_VREQ_SET, req, index, data, timeout=timeout)
-
-    async def nand_status(self):
-        data = await self.get(USB_VREQ_GET_NAND_STATUS, self.chip_num, 2)
-        return int.from_bytes(data, 'little', signed=True)
-
-    async def nand_id(self):
-        data = await self.get(USB_VREQ_GET_NAND_ID, self.chip_num, 8)
-        return int.from_bytes(data, 'little')
-
-    async def nand_info(self):
-        struct = Struct('<QIHHBB')
-        class NandInfo(NamedTuple):
-            size: int
-            block_size: int
-            page_size: int
-            spare_size: int
-            col_cycles: int
-            row_cycles: int
-
-            @classmethod
-            def decode(cls, data):
-                return cls(*struct.unpack(bytes(data)))
-
-        id = int.from_bytes(await self.get(USB_VREQ_GET_NAND_ID, self.chip_num, 8), 'little')
-        if id == 0:
-            return None
-
-        data = await self.get(USB_VREQ_GET_NAND_INFO, self.chip_num, struct.size)
-        return NandInfo.decode(data)
-
-class RecursiveHelpGroup(click.Group):
-    def format_help(self, ctx, formatter):
-        self.format_usage(ctx, formatter)
-        self.format_help_text(ctx, formatter)
-        click.Command.format_options(self, ctx, formatter)
-        commands = self._get_commands(ctx, formatter)
-
-        if len(commands):
-            limit = formatter.width - 6 - max(len(cmd[0]) for cmd in commands)
-
-            rows = []
-            for path, cmd in commands:
-                help = cmd.get_short_help_str(limit)
-                rows.append((path, help))
-
-            if rows:
-                with formatter.section("Commands"):
-                    formatter.write_dl(rows)
-
-    def _get_commands(self, ctx, formatter, prefix=""):
-        commands = []
-        for cmd_name in self.list_commands(ctx):
-            cmd = self.get_command(ctx, cmd_name)
-            if cmd is None or cmd.hidden:
-                continue
-            path = f"{prefix} {cmd_name}" if prefix else cmd_name
-            if isinstance(cmd, click.Group):
-                commands.extend(RecursiveHelpGroup._get_commands(cmd, ctx, formatter, prefix=path))
-                continue
-            commands.append((path, cmd))
-        return commands
-
-@click.group(cls=RecursiveHelpGroup)
-@click.pass_context
-async def cli(ctx):
-    thunder = ThunderUSB()
-    ctx.obj = thunder
-    ctx.call_on_close(thunder.close)
-
-@cli.group('get')
-async def cli_get():
-    pass
-
-@cli_get.command('cmdline')
-@click.pass_context
-async def cli_get_cmdline(ctx):
-    thunder = ctx.obj
-
-    cmdline = (await thunder.get(USB_VREQ_GETSET_CMDLINE, 0, 4096)).decode()
-    print(cmdline)
-
-@cli.group('mem')
-async def cli_mem():
-    pass
-
-@cli_mem.command('dump')
-@click.argument('filename')
-@click.argument('length', type=int)
-@click.argument('address', type=int, default=0)
-@click.pass_context
-async def cli_mem_dump(ctx, filename, length, address):
-    thunder = ctx.obj
-
-    data = await thunder.data_in(USB_VREQ_DATA_MEM_READ, 0, data_mem_info.pack(address, length), length)
-    with open(filename, 'rb') as f:
-        f.write(data[:length])
-
-@cli_mem.command('load')
-@click.argument('filename')
-@click.argument('address', type=int, default=0)
-@click.pass_context
-async def cli_mem_load(ctx, filename, address):
-    thunder = ctx.obj
-
-    with open(filename, 'rb') as f:
-        data = f.read()
-
-    length = len(data)
-    await thunder.data_out(USB_VREQ_DATA_MEM_WRITE, 0, data_mem_info.pack(address, length), data)
-
-@cli.group('nand')
-@click.option('-n', '--chip-num', type=int, default=0)
-@click.pass_context
-async def cli_nand(ctx, chip_num):
-    thunder = ctx.obj
-    thunder.chip_num = chip_num
-
-@cli_nand.group('block')
-async def cli_nand_block():
-    pass
-
-@cli_nand_block.command('erase')
-@click.argument('block', type=int)
-@click.pass_context
-async def cli_nand_block_erase(ctx, block):
-    thunder = ctx.obj
-
-    info = await thunder.nand_info()
-    if info is None:
-        print("Invalid NAND chip", file=stderr)
-        exit(1)
-
-    pages_per_block = info.block_size // info.page_size
-    row = block * pages_per_block
-
-    await thunder.cmd(USB_VREQ_CMD_NAND_ERASE_BLOCK, 0, cmd_nand_info.pack(thunder.chip_num, 0, row, 0, 0, 0))
-    status = await thunder.nand_status()
-    if status < 0 or status & 1:
-        print(f'Error erasing block {block}!', file=stderr)
-
-@cli_nand.group('chip')
-async def cli_nand_chip():
-    pass
-
-@cli_nand_block.group('mark')
-async def cli_nand_block_mark():
-    pass
-
-@cli_nand_block_mark.command('okay')
-@click.argument('block', type=int)
-@click.pass_context
-async def cli_nand_block_mark_okay(ctx, block):
-    thunder = ctx.obj
-
-    info = await thunder.nand_info()
-    if info is None:
-        print("Invalid NAND chip", file=stderr)
-        exit(1)
-
-    pages_per_block = info.block_size // info.page_size
-    row = block * pages_per_block
-    await thunder.cmd(USB_VREQ_CMD_NAND_MARK_OKAY, 0, cmd_nand_info.pack(thunder.chip_num, 0, row, 0, 0, 0))
-
-@cli_nand_chip.command('erase')
-@click.option('--yes-really', is_flag=True)
-@click.pass_context
-async def cli_nand_chip_erase(ctx, yes_really):
-    thunder = ctx.obj
-
-    if not yes_really:
-        print(f'Confirmation required to erase chip #{thunder.chip_num}!', file=stderr)
-        return
-
-    info = await thunder.nand_info()
-    if info is None:
-        print("Invalid NAND chip", file=stderr)
-        exit(1)
-
-    pages_per_block = info.block_size // info.page_size
-    for block in range(info.blocks):
-        row = block * pages_per_block
-        await thunder.cmd(USB_VREQ_CMD_NAND_ERASE_BLOCK, 0, cmd_nand_info.pack(thunder.chip_num, 0, row, 0, 0, 0))
-        status = await thunder.nand_status()
-        if status < 0 or status & 1:
-            print(f'Error erasing block {block}!', file=stderr)
-
-@cli_nand.command('id')
-@click.pass_context
-async def cli_get_nand_id(ctx):
-    thunder = ctx.obj
-
-    id = await thunder.nand_id()
-    print(id.to_bytes(8, 'little').hex(' ').upper())
-
-@cli_nand.command('info')
-@click.pass_context
-async def cli_get_nand_info(ctx):
-    thunder = ctx.obj
-
-    info = await thunder.nand_info()
-    if info is None:
-        print("Invalid NAND chip", file=stderr)
-        exit(1)
-
-    print(f'size            : {info.size >> 20} MiB')
-    print(f'block_size      : {info.block_size >> 10} KiB')
-    print(f'page size       : {info.page_size}')
-    print(f'spare_size      : {info.spare_size}')
-
-@cli_nand.group('raw')
-async def cli_nand_raw():
-    pass
-
-@cli_nand_raw.command('dump')
-@click.argument('filename')
-@click.argument('first-page', type=int, default=0)
-@click.argument('page-count', type=int, default=None)
-@click.option('--skip-oob', is_flag=True)
-@click.pass_context
-async def cli_nand_raw_dump(ctx, filename, first_page, page_count, skip_oob):
-    thunder = ctx.obj
-
-    info = await thunder.nand_info()
-    if info is None:
-        print("Invalid NAND chip", file=stderr)
-        exit(1)
-
-    pages_per_block = info.block_size // info.page_size
-    if skip_oob:
-        row_size = info.page_size
-    else:
-        row_size = info.page_size + info.spare_size
-    max_rows = (4 << 20) // row_size
-
-    if page_count is None:
-        page_count = info.blocks * pages_per_block - first_page
-
-    with open(filename, 'wb') as f:
-        row = first_page
-        remaining_rows = page_count
-        with Progress(page_count) as bar:
-            while remaining_rows > 0:
-                chunk_rows = min(remaining_rows, max_rows)
-                await thunder.cmd(USB_VREQ_CMD_NAND_RAW_PAGE_READ, 0,
-                              cmd_nand_info.pack(thunder.chip_num, 0, row, 0, row_size, chunk_rows))
-                length = chunk_rows * row_size
-                chunk = await thunder.data_in(USB_VREQ_DATA_MEM_READ, 0, data_mem_info.pack(0, length), length,
-                                              timeout=8000)
-                assert(len(chunk) == length)
-
-                row += chunk_rows
-                remaining_rows -= chunk_rows
-                f.write(chunk)
-                bar.add(chunk_rows)
-
-@cli_nand_raw.command('load')
-@click.argument('filename')
-@click.argument('first-page', type=int, default=0)
-@click.option('--skip-oob', is_flag=True)
-@click.pass_context
-async def cli_nand_raw_load(ctx, filename, first_page, skip_oob):
-    thunder = ctx.obj
-
-    info = await thunder.nand_info()
-    if info is None:
-        print("Invalid NAND chip", file=stderr)
-        exit(1)
-
-    if skip_oob:
-        row_size = info.page_size
-    else:
-        row_size = info.page_size + info.spare_size
-    max_rows = (4 << 20) // row_size
-
-    with open(filename, 'rb') as f:
-        size = os.fstat(f.fileno()).st_size
-
-        page_count = (size + row_size - 1) // row_size
-
-        row = first_page
-        remaining_rows = page_count
-        with Progress(page_count) as bar:
-            while remaining_rows > 0:
-                chunk_rows = min(remaining_rows, max_rows)
-                length = chunk_rows * row_size
-                chunk = f.read(length).ljust(length, b'\xFF')
-                await thunder.data_out(USB_VREQ_DATA_MEM_WRITE, 0,
-                                       data_mem_info.pack(0, length), chunk, timeout=8000)
-                await thunder.cmd(USB_VREQ_CMD_NAND_RAW_PAGE_WRITE, 0,
-                              cmd_nand_info.pack(thunder.chip_num, 0, row, 0, row_size, chunk_rows))
-                status = await thunder.nand_status()
-                if status < 0 or status & 1:
-                    print('Error writing!', file=stderr)
-                    return
-
-                row += chunk_rows
-                remaining_rows -= chunk_rows
-                bar.add(chunk_rows)
-
-@cli_nand.group('hwecc')
-async def cli_nand_hwecc():
-    pass
-
-@cli_nand_hwecc.command('dump')
-@click.argument('filename')
-@click.argument('first-sector', type=int, default=0)
-@click.argument('sector-count', type=int, default=None)
-@click.pass_context
-async def cli_nand_hwecc_dump(ctx, filename, first_sector, sector_count):
-    thunder = ctx.obj
-
-    info = await thunder.nand_info()
-    if info.size == 0:
-        print("Invalid NAND chip", file=stderr)
-        exit(1)
-
-    max_sectors = (4 << 20) // 512
-
-    if sector_count is None:
-        sector_count = info.size // 512 - first_sector
-
-    with open(filename, 'wb') as f:
-        sector = first_sector
-        remaining_sectors = sector_count
-        with Progress(sector_count) as bar:
-            while remaining_sectors > 0:
-                chunk_sectors = min(remaining_sectors, max_sectors)
-                await thunder.cmd(USB_VREQ_CMD_NAND_HWECC_SECTOR_READ, 0,
-                                  cmd_nand_hwecc_info.pack(thunder.chip_num, 0, sector, chunk_sectors))
-                length = chunk_sectors * 512
-                chunk = await thunder.data_in(USB_VREQ_DATA_MEM_READ, 0, data_mem_info.pack(0, length), length,
-                                              timeout=8000)
-                assert(len(chunk) == length)
-                status = await thunder.nand_status()
-                if status < 0 or status & 1:
-                    print('Error reading!', file=stderr)
-                    exit(1)
-                sector += chunk_sectors
-                remaining_sectors -= chunk_sectors
-                f.write(chunk)
-                bar.add(chunk_sectors)
-
-@cli_nand_hwecc.command('load')
-@click.argument('filename')
-@click.argument('first-sector', type=int, default=0)
-@click.pass_context
-async def cli_nand_hwecc_load(ctx, filename, first_sector):
-    thunder = ctx.obj
-
-    info = await thunder.nand_info()
-    if info.size == 0:
-        print("No such NAND chip", file=stderr)
-        exit(1)
-
-    max_sectors = (4 << 20) // 512
-
-    with open(filename, 'rb') as f:
-        size = os.fstat(f.fileno()).st_size
-        sector_count = (size + 512 - 1) // 512
-        sector = first_sector
-        remaining_sectors = sector_count
-        with Progress(sector_count) as bar:
-            while remaining_sectors > 0:
-                chunk_sectors = min(remaining_sectors, max_sectors)
-                length = chunk_sectors * 512
-                chunk = f.read(length).ljust(length, b'\xFF')
-                await thunder.data_out(USB_VREQ_DATA_MEM_WRITE, 0,
-                                       data_mem_info.pack(0, length), chunk, timeout=8000)
-                await thunder.cmd(USB_VREQ_CMD_NAND_HWECC_SECTOR_WRITE, 0,
-                                  cmd_nand_hwecc_info.pack(thunder.chip_num, 0, sector, chunk_sectors))
-                status = await thunder.nand_status()
-                if status < 0 or status & 1:
-                    print('Error while writing!', file=stderr)
-                    exit(1)
-                sector += chunk_sectors
-                remaining_sectors -= chunk_sectors
-                bar.add(chunk_sectors)
-
-@cli_nand.command('rescan')
-@click.pass_context
-async def cli_nand_rescan(ctx):
-    thunder = ctx.obj
-
-    await thunder.cmd(USB_VREQ_CMD_NAND_RESCAN, thunder.chip_num)
-
-@cli.command('run')
-@click.argument('address', type=int, default=0)
-@click.pass_context
-async def cli_run(ctx, address):
-    thunder = ctx.obj
-
-    await thunder.cmd(USB_VREQ_CMD_RUN, 0, struct.pack('<I', address))
-
-@cli.group('set')
-async def cli_set():
-    pass
-
-@cli_set.command('cmdline')
-@click.argument('cmdline')
-@click.pass_context
-async def cli_set_cmdline(ctx, cmdline):
-    thunder = ctx.obj
-
-    data = cmdline.encode() + b'\0'
-    await thunder.set(USB_VREQ_GETSET_CMDLINE, 0, data)
+            self.pfeedback('Reloading Thunder', style='yellow')
+            with builder.binary.open('rb') as f:
+                remaining = os.fstat(f.fileno()).st_size
+                offset = 0
+                while chunk := f.read(min(remaining, 256<<10)):
+                    self._thunder.mem_write(offset, chunk)
+                    remaining -= len(chunk)
+                    offset += len(chunk)
+            self._thunder.exec(0)
+        except:
+            self.perror('Error reloading Thunder')
+
+        self.pfeedback('Relaunching CLI', style='yellow')
+        atexit.register(lambda: os.execv(sys.executable, [sys.executable] + sys.argv))
+        self._persist_history()
+        return True
+
+    @staticmethod
+    def _exec_parser() -> Cmd2ArgumentParser:
+        parser = Cmd2ArgumentParser(description='execute address', add_help=False)
+        parser.add_argument('-p', '--port', type=str, default=None,
+                            help='serial port to connect terminal to')
+        parser.add_argument('-c', '--cmdline', metavar='TEXT',
+                            type=str, default=None,
+                            help='Linux Kernel command line')
+        parser.add_argument('-t', '--terminal', action='store_true', default=False,
+                            help='start an interactive terminal')
+        parser.add_argument('-b', '--baudrate', metavar='BAUD',
+                            type=int, default=None,
+                            help='set the baudrate for an interactive terminal')
+        parser.add_argument('address', nargs='?', metavar='ADDRESS',
+                            type=lambda n: int(n, 0), default=None, help='run address')
+
+        return parser
+
+    @with_argparser(_exec_parser)
+    def do_exec(self, args: argparse.Namespace):
+        '''Runs the specified address on the target device.'''
+        address = args.address or 0
+        cmdline = args.cmdline or None
+
+        port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
+        serial = Serial(port, 115200)
+        self._thunder.exec(address, cmdline)
+        if args.terminal:
+            if args.baudrate is not None:
+                serial.baudrate = args.baudrate
+            Terminal(serial).run()
+        serial.close()
+
+    @staticmethod
+    def _terminal_parser() -> Cmd2ArgumentParser:
+        parser = Cmd2ArgumentParser(description='interactive terminal', add_help=False)
+        parser.add_argument('-p', '--port', type=str, default=None,
+                            help='serial port to connect terminal to')
+        parser.add_argument('-b', '--baudrate', metavar='BAUD',
+                            type=int, default=None,
+                            help='serial baudrate')
+        return parser
+
+    @with_argparser(_terminal_parser)
+    def do_terminal(self, args: argparse.Namespace):
+        '''Starts an interactive terminal session.'''
+        port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
+        baudrate = args.baudrate or 115200
+
+        port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
+        serial = Serial(port, baudrate)
+        Terminal(serial).run()
+        serial.close()
 
 if __name__ == '__main__':
-    cli()
+    app = ThunderApp()
+    sys.exit(app.cmdloop())

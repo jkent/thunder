@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "driver/dp.h"
+#include "gfx/dp.h"
 
 
 #define COLOR_BLACK         0

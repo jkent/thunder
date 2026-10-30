@@ -7,7 +7,7 @@
 #include <stdalign.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "arm.h"
@@ -87,7 +87,7 @@ struct event {
             struct usb_setup_packet packet;
         } setup;
         struct {
-            udc_xfer_t xfer;
+            udc_xfer_t *xfer;
         } complete;
     };
 };
@@ -134,7 +134,7 @@ static void complete(int ep_idx, int status)
     event_t event = {
         .type = EVENT_COMPLETE,
     };
-    memcpy(&event.complete.xfer, xfer, sizeof(*xfer));
+    event.complete.xfer = xfer;
     kqueue_put(&event_queue, &event);
 }
 
@@ -521,11 +521,11 @@ static void recv_event(const event_t *event)
         break;
 
     case EVENT_COMPLETE:
-        if (USB_EP_GET_IDX(event->complete.xfer.address) == 0) {
-            call_gadget_event(ep0_complete, &event->complete.xfer);
+        if (USB_EP_GET_IDX(event->complete.xfer->address) == 0) {
+            call_gadget_event(ep0_complete, event->complete.xfer);
         }
-        if (event->complete.xfer.complete) {
-            event->complete.xfer.complete(gadget, &event->complete.xfer);
+        if (event->complete.xfer->complete) {
+            event->complete.xfer->complete(gadget, event->complete.xfer);
         }
         break;
     }
@@ -567,6 +567,13 @@ void udc_init(void)
     irq_enable(IRQN_UDC);
 }
 
+void udc_reset(void)
+{
+    io_setbits16(UDC_BASE + UDC_PCR, UDC_PCR_PCE);
+    mdelay(25);
+    io_clrbits16(UDC_BASE + UDC_PCR, UDC_PCR_PCE);
+}
+
 void udc_task(ktick_t ticks)
 {
     event_t event;
@@ -587,6 +594,7 @@ void udc_bind(struct udc_gadget *new_gadget)
     });
 
     // turn off phy, and make sure the host sees it with a short delay
+    io_clrbits16(UDC_BASE + UDC_USERTEST, UDC_USERTEST_VBUSENB);
     io_setbits16(UDC_BASE + UDC_PCR, UDC_PCR_PCE);
     mdelay(25);
 
@@ -596,6 +604,7 @@ void udc_bind(struct udc_gadget *new_gadget)
     if (gadget) {
         // turn on the PHY
         io_clrbits16(UDC_BASE + UDC_PCR, UDC_PCR_PCE);
+        io_setbits16(UDC_BASE + UDC_USERTEST, UDC_USERTEST_VBUSENB);
     }
 }
 
@@ -777,9 +786,11 @@ void udc_ep_disable(int ep)
     IRQN_CRITICAL_BEGIN(IRQN_UDC);
 
     udc.ep[ep_idx].desc = NULL;
-    udc.ep[ep_idx].halted = 1;
+    udc.ep[ep_idx].halted = true;
     udc_ep_nuke(ep, -ESHUTDOWN);
     io_clrbits16(UDC_BASE + UDC_EIER, BIT(ep_idx));
+    io_clrbits16(UDC_BASE + UDC_ERR, BIT(ep_idx));
+    io_setbits16(UDC_BASE + UDC_ERR, BIT(ep_idx));
 
     IRQN_CRITICAL_END(IRQN_UDC);
 }
@@ -837,11 +848,9 @@ void udc_ep_nuke(int ep, int status)
     while ((xfer = udc.ep[ep_idx].queue) != NULL) {
         xfer->status = status;
         udc.ep[ep_idx].queue = xfer->next;
-        event_t event = {
-            .type = EVENT_COMPLETE,
-        };
-        memcpy(&event.complete.xfer, xfer, sizeof(*xfer));
-        kqueue_put(&event_queue, &event);
+        if (xfer->complete) {
+            xfer->complete(gadget, xfer);
+        }
     }
 
     IRQN_CRITICAL_END(IRQN_UDC);

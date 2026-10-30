@@ -14,7 +14,7 @@
     .text
     .thumb
 
-DATA early_data section=bss align=4
+DATA early_data section=.bss align=4
     .word   0   /* dram base */
     .word   0   /* dram size */
     .byte   0   /* boot mode */
@@ -122,8 +122,8 @@ Clobbers:
 
     movs    r5, r6
     adds    r5, r7
-    movs    r0, #4
-    lsls    r0, #20         /* 4 MiB */
+    movs    r0, #8
+    lsls    r0, #20         /* 8 MiB */
     subs    r5, r0
 
     movs    r0, #0          /* origin */

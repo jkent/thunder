@@ -5,7 +5,7 @@
 
 /* This is a driver for 720p VGA */
 
-#include "driver/dp.h"
+#include "gfx/dp.h"
 #include "mach/dpc.h"
 
 

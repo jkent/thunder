@@ -4,7 +4,7 @@
 #include "../../include/lib/atags.h"
 
 
-void *build_atags(const char *cmdline)
+void *build_atags(const char *cmdline, size_t cmdline_len)
 {
     size_t offset = 0;
 
@@ -22,12 +22,12 @@ void *build_atags(const char *cmdline)
     atag_core->rootdev = 0;
     offset += size;
 
-    if (cmdline == NULL) {
+    if (cmdline_len == 0) {
         goto skip_cmdline;
     }
 
     /* cmdline atag */
-    size = sizeof(struct atag_cmdline) + strlen(cmdline) + 4;
+    size = sizeof(struct atag_cmdline) + cmdline_len + 4;
     struct atag *new_head = realloc(head, offset + size);
     if (new_head == NULL) {
         free(head);
@@ -37,7 +37,8 @@ void *build_atags(const char *cmdline)
     struct atag_cmdline *atag_cmdline = head + offset;
     atag_cmdline->hdr.size = size;
     atag_cmdline->hdr.tag = ATAG_CMDLINE;
-    strcpy(atag_cmdline->cmdline, cmdline);
+    memcpy(atag_cmdline->cmdline, cmdline, cmdline_len);
+    atag_cmdline->cmdline[cmdline_len] = '\0';
     offset += size;
 
 skip_cmdline:

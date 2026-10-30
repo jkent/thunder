@@ -13,6 +13,7 @@ subproject('picolibc', default_options: [
 ])
 
 dependencies = []
+dependencies += dependency('gfx')
 dependencies += dependency('mach')
 dependencies += dependency('mach_api')
 dependencies += dependency('utils')
@@ -21,7 +22,7 @@ dependencies += dependency('picolibc')
 linker_script = custom_target('linker_script',
     input : 'src/linker.ld.S',
     output : 'linker.ld',
-    command : [cc.cmd_array(), '-E', '-P', '-x', 'c', '@INPUT@', '-o', '@OUTPUT@']
+    command : [cc.cmd_array(), '-D__LINKER__', '-E', '-P', '-x', 'c', '@INPUT@', '-o', '@OUTPUT@']
 )
 
 elf = executable(meson.project_name()+'.elf',

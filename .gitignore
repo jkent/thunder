@@ -4,3 +4,5 @@ build/
 venv/
 *.bin
 *.pyc
+thunder.history
+zImage

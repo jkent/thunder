@@ -3,24 +3,20 @@
 
 from serial.tools.miniterm import Miniterm
 
-
 class Terminal:
-    def __init__(self, sp, baudrate=115200):
-        self.sp = sp
-
-    def run(self):
-        term = Miniterm(
-            self.sp,
-            echo=False,
-            eol='crlf',
+    def __init__(self, serial, baudrate=115200):
+        serial.baudrate = baudrate
+        self._term = Miniterm(
+            serial,
             filters=['direct']
         )
-        term.set_rx_encoding('utf-8')
-        term.set_tx_encoding('utf-8')
-        term.start()
+        self._term.set_rx_encoding('utf-8')
+        self._term.set_tx_encoding('utf-8')
 
+    def run(self):
+        self._term.start()
         try:
-            term.join(True)
+            self._term.join()
         finally:
-            term.close()
+            self._term.close()
             print('')
