@@ -16,15 +16,17 @@
 #include "thunder_descriptors.h"
 
 
-struct thunder_req_hdr {
+struct req_hdr {
     uint16_t header_len;
     uint16_t index;
+    size_t payload_len;
     alignas(4) char payload[];
 };
 
-struct thunder_rsp_hdr {
+struct rsp_hdr {
     uint16_t header_len;
     int16_t status;
+    size_t payload_len;
     alignas(4) char payload[];
 };
 
@@ -44,14 +46,14 @@ static void in_complete(udc_gadget_t *gadget, udc_xfer_t *xfer)
 
 static void handle_req(void *buf, size_t len)
 {
-    if (len < sizeof(struct thunder_req_hdr)) {
+    struct req_hdr *req = buf;
+
+    if (len < sizeof(*req) || req->header_len != sizeof(*req) || len < req->header_len + req->payload_len) {
         thunder_send_err(THUNDER_STATUS_ERROR_MALFORMED, "malformed request");
         return;
     }
 
-    struct thunder_req_hdr *req = buf;
-
-    thunder_req_handler(req->index, req->payload, len - req->header_len);
+    thunder_req_handler(req->index, req->payload, req->payload_len);
 }
 
 static void out_complete(udc_gadget_t *gadget, udc_xfer_t *xfer)
@@ -122,12 +124,14 @@ udc_gadget_t thunder_gadget = {
 
 void thunder_send_rsp(int16_t status, const void *data, size_t data_len)
 {
-    struct thunder_rsp_hdr *rsp = malloc(sizeof(*rsp) + data_len);
+    size_t rsp_len = sizeof(struct rsp_hdr) + ((data_len + 1) & ~1);
+    struct rsp_hdr *rsp = malloc(rsp_len);
     if (rsp == NULL) {
         return;
     }
     rsp->status = status;
     rsp->header_len = sizeof(*rsp);
+    rsp->payload_len = data_len;
     memcpy(rsp->payload, data, data_len);
 
     udc_xfer_t *in_xfer = malloc(sizeof(udc_xfer_t) + data_len);
@@ -136,7 +140,7 @@ void thunder_send_rsp(int16_t status, const void *data, size_t data_len)
         return;
     }
     in_xfer->buf = rsp;
-    in_xfer->length = sizeof(*rsp) + data_len;
+    in_xfer->length = rsp_len;
     in_xfer->complete = in_complete;
     udc_ep_enqueue(USB_BULK_EP_IN, in_xfer);
 }

@@ -140,8 +140,11 @@ static void complete(int ep_idx, int status)
 
 static size_t fifo_bytes(int ep_idx)
 {
+    size_t len;
+
+    IRQN_CRITICAL_BEGIN(IRQN_UDC);
     io_write16(UDC_BASE + UDC_IR, ep_idx);
-    size_t len = sizeof(uint16_t) * io_read16(UDC_BASE + UDC_BRCR);
+    len = sizeof(uint16_t) * io_read16(UDC_BASE + UDC_BRCR);
 
     if (len > 0) {
         if (ep_idx == 0) {
@@ -156,6 +159,7 @@ static size_t fifo_bytes(int ep_idx)
             }
         }
     }
+    IRQN_CRITICAL_END(IRQN_UDC);
 
     return len;
 }
@@ -190,8 +194,11 @@ static void fifo_read(int ep_idx, void *buf, size_t len)
 static void fifo_write(int ep_idx, const void *buf, size_t len)
 {
     uintptr_t fifo = UDC_BASE + UDC_BR(ep_idx);
+
+    IRQN_CRITICAL_BEGIN(IRQN_UDC);
     io_write16(UDC_BASE + UDC_IR, ep_idx);
     io_write16(UDC_BASE + UDC_BWCR, len);
+    IRQN_CRITICAL_END(IRQN_UDC);
 
     if (len == 0) {
         return;

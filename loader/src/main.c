@@ -59,25 +59,25 @@ void nand_boot(void)
 {
     bch_init();
     nand_init();
-    nand_select(0);
+    nand_chip_t *nand = nand_select(0);
 
     uint8_t *data = (uint8_t *) early_data.memory_base + 0x8000;
     uint8_t *p = data;
 
     uint32_t length = 0;
-    int sector = 32;
+    int page = 0;
     while (true) {
-        if (nand_read_sector(sector, p) < 0) {
-            puts("Uncorrectable NAND error");
+        if (!nand_read_page(page + NAND_SECTOR_SIZE * 32 / nand->info->page_size, p)) {
+            puts("Error reading NAND");
             power_off();
         }
-        if (sector++ == 32) {
+        if (page++ == 0) {
             length = *(uint32_t *) &data[4] + 4;
         }
         if (p - data >= length) {
             break;
         }
-        p += NAND_SECTOR_SIZE;
+        p += nand->info->page_size;
     }
 
     uint32_t crc32 = *(uint32_t *) &data[length - 4];

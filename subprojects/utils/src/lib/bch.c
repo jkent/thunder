@@ -202,7 +202,7 @@ int bch_decode_syn(int *syn, int errloc[])
 	return (err >= 0) ? err : -EBADMSG;
 }
 
-int bch_correct(const int errors, const int errloc[], void *data, void *ecc)
+void bch_correct(const int errors, const int errloc[], void *data, void *ecc)
 {
     for (int i = 0; i < errors; i++) {
         int loc = errloc[i];
@@ -215,6 +215,4 @@ int bch_correct(const int errors, const int errloc[], void *data, void *ecc)
             ((uint8_t *)data)[loc >> 3] ^= 1 << (loc & 7);
         }
     }
-
-    return errors;
 }

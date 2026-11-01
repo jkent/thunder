@@ -15,6 +15,10 @@
 
 #define NAND_SECTOR_SIZE 512
 
+#define NAND_STATUS_FAIL    BIT(0)
+#define NAND_STATUS_READY   BIT(6)
+#define NAND_STATUS_NO_WP   BIT(7)
+
 typedef struct nand_info nand_info_t;
 struct nand_info {
     uint64_t size;
@@ -28,27 +32,31 @@ struct nand_info {
 typedef struct nand_chip nand_chip_t;
 struct nand_chip {
     uint64_t chip_id;
+    uint64_t raw_size;
+    uint32_t raw_block_size;
+    uint32_t total_pages;
+    uint16_t total_blocks;
+    uint16_t raw_page_size;
+    uint16_t pages_per_block;
     const nand_info_t *info;
     uint8_t *bad_blocks;
-    int last_row;
     uint8_t chip_num;
-    bool argument_error;
 };
 
 extern nand_chip_t nand_chip[2];
 
 bool nand_scan(int chip_num);
 void nand_init(void);
-bool nand_read_page_raw(int row, int col, void *data, size_t length);
 uint8_t nand_status(void);
-bool nand_erase_block(int row);
-bool nand_write_page_raw(int row, int col, const void *data, size_t length);
-int nand_read_sector(int sector, void *data);
-bool nand_write_sector(int sector, const void *data);
+bool nand_erase_block(uint16_t block);
+bool nand_read_page_raw(uint32_t page, void *data);
+bool nand_write_page_raw(uint32_t page, const void *data);
+bool nand_read_page(uint32_t page, void *data);
+bool nand_write_page(uint32_t page, const void *data);
 
 #if USE_DMA && USE_KERNEL
-bool nand_acquire(int chip_num, ktick_t ticks);
+nand_chip_t *nand_acquire(int chip_num, ktick_t ticks);
 void nand_release(void);
 #else
-void nand_select(int chip_num);
+nand_chip_t *nand_select(int chip_num);
 #endif
