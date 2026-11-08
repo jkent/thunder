@@ -4,7 +4,7 @@
  */
 #include <stdint.h>
 
-#include "../include/crc32.h"
+#include "crc32.h"
 
 
 #define CRC32_POLYNOMIAL 0xEDB88320

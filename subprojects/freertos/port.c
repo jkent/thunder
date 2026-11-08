@@ -35,6 +35,7 @@
 #include "io.h"
 #include "irq.h"
 #include "task.h"
+#include "driver/systick.h"
 #include "mach/timer.h"
 
 /* Constants required to setup the task context. */
@@ -186,14 +187,19 @@ static void prvSetupTimerInterrupt( void )
     exception_vectors->swi = FreeRTOS_SWI_Handler;
     exception_vectors->irq = FreeRTOS_IRQ_Handler;
 
-    /* Start the timer that generates the tick ISR. */
-    io_write32(TIMER0_BASE + TIMER_CLKENB, TIMER_CLKENB_CLKGENENB);
-    io_write32(TIMER0_BASE + TIMER_CLKGEN, TIMER_CLKGEN_CLKDIV(191) | TIMER_CLKGEN_CLKSRCSEL(0));
-    io_write32(TIMER0_BASE + TIMER_CONTROL, TIMER_CONTROL_INTPEND | TIMER_CONTROL_INTENB);
-    io_write32(TIMER0_BASE + TIMER_COUNT, 0);
-    io_write32(TIMER0_BASE + TIMER_MATCH, 1000000 / configTICK_RATE_HZ - 1);
-    irq_register(IRQN_TIMER0, FreeRTOS_Tick_Handler, NULL);
-    irq_enable(IRQN_TIMER0);
-    io_setbits32(TIMER0_BASE + TIMER_CONTROL, TIMER_CONTROL_RUN);
+    systick_init(configTICK_RATE_HZ);
+    systick_register_irq();
+}
+/*-----------------------------------------------------------*/
+
+void systick_handler(void *user)
+{
+    (void) user;
+
+    systick_clear();
+
+    if (xTaskIncrementTick()) {
+        ulPortYieldRequired = pdTRUE;
+    }
 }
 /*-----------------------------------------------------------*/

@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../include/atags.h"
+#include "atags.h"
 
 
 void *build_atags(const char *cmdline, size_t cmdline_len)

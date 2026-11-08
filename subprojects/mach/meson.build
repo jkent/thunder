@@ -9,7 +9,6 @@ project('mach', 'c',
 )
 
 sources = files(
-    'src'/'driver'/'clock.c',
     'src'/'driver'/'dma.c',
     'src'/'driver'/'dram.c',
     'src'/'driver'/'gpio.c',
@@ -18,7 +17,6 @@ sources = files(
     'src'/'driver'/'power.c',
     'src'/'driver'/'sdi.c',
     'src'/'driver'/'spi.c',
-    'src'/'driver'/'systick.c',
     'src'/'driver'/'timer.c',
     'src'/'driver'/'uart.c',
     'src'/'lib'/'btn.c',
@@ -30,7 +28,6 @@ use_freertos = get_option('use_freertos')
 
 compile_args = []
 dependencies = []
-dependencies += dependency('arm')
 if use_freertos
     compile_args += [
         '-DUSE_FREERTOS=1',

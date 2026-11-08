@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "../include/bch.h"
+#include "bch.h"
 
 
 struct gf_poly {

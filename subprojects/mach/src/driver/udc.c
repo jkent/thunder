@@ -21,7 +21,6 @@
 
 #include "FreeRTOS.h"
 #include "queue.h"
-#include "stdio.h"
 
 
 #define EP_COUNT 3

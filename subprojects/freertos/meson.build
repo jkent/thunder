@@ -16,9 +16,8 @@ inc = include_directories([
 ])
 
 dependencies = []
-dependencies += dependency('arm')
-dependencies += dependency('pollux')
 dependencies += dependency('picolibc')
+dependencies += dependency('pollux')
 
 freertos = static_library('freertos',
     'FreeRTOS-Kernel'/'croutine.c',

@@ -153,18 +153,3 @@ FUNC FreeRTOS_IRQ_Handler
     bl      vTaskSwitchContext
     portRESTORE_CONTEXT
 END_FUNC FreeRTOS_IRQ_Handler
-
-
-FUNC FreeRTOS_Tick_Handler
-    push    {r0, lr}
-    ldr     r0, =TIMER0_BASE
-    ldr     r1, [r0, #TIMER_CONTROL]
-    str     r1, [r0, #TIMER_CONTROL]
-    bl      xTaskIncrementTick
-    cmp     r0, #0
-    beq     1f
-    ldr     r0, =ulPortYieldRequired
-    mov     r1, #1
-    str     r1, [r0]
-1:  pop     {r0, lr}
-END_FUNC FreeRTOS_Tick_Handler

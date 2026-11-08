@@ -5,7 +5,7 @@
 
 #include <stdint.h>
 
-#include "../include/secded.h"
+#include "secded.h"
 
 
 // Extracts data from a 64-bit SECDED codeword back into 56 bits of data
