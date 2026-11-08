@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
-project('mach', 'c',
+project('machine', 'c',
     version : '0.0.0',
+    meson_version: '>= 1.1.0',
     default_options : [
         'c_std=c17'
     ],
@@ -44,16 +45,16 @@ dependencies += dependency('utils')
 dependencies += dependency('picolibc')
 inc = include_directories('include')
 
-mach = static_library('mach',
+machine = static_library('machine',
     sources,
     include_directories : inc,
     dependencies : dependencies,
     install : false,
 )
 
-mach_dep = declare_dependency(
+machine_dep = declare_dependency(
     dependencies : dependencies,
     compile_args : compile_args,
     include_directories : inc,
-    link_with : [mach],
+    link_with : [machine],
 )

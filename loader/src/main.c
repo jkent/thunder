@@ -9,7 +9,6 @@
 #include <string.h>
 
 #include "arm.h"
-#include "bch.h"
 #include "cache.h"
 #include "io.h"
 #include "irq.h"
@@ -17,6 +16,7 @@
 #include "driver/power.h"
 #include "gfx/dp.h"
 #include "gfx/fb.h"
+#include "lib/bch.h"
 #include "macros.h"
 #include "mach/gpio.h"
 #include "mach/uart.h"

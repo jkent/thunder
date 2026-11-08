@@ -1,5 +1,0 @@
-[wrap-file]
-directory = mach
-
-[provide]
-mach = mach_dep

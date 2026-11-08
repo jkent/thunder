@@ -2,17 +2,18 @@
 # SPDX-License-Identifier: MIT
 
 project('fatfs', 'c',
-        version : '0.16.2',
-        default_options : [
-            'c_std=c17'
-        ],
+    version : '0.16.2',
+    meson_version: '>= 1.1.0',
+    default_options : [
+        'c_std=c17'
+    ],
 )
 
 inc = include_directories(
     '.',
 )
 dependencies = []
-dependencies += dependency('mach')
+dependencies += dependency('machine')
 dependencies += dependency('kernel_api')
 dependencies += dependency('picolibc')
 

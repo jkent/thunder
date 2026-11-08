@@ -3,6 +3,7 @@
 
 project('freertos', 'c',
     version: run_command('git', '-C', 'FreeRTOS-Kernel', 'describe', '--tags', '--always', '--dirty', check: false).stdout().strip(),
+    meson_version: '>= 1.1.0',
     default_options : [
         'c_std=c17',
     ],

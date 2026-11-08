@@ -14,7 +14,7 @@ subproject('picolibc', default_options: [
 
 dependencies = []
 dependencies += dependency('gfx')
-dependencies += dependency('mach')
+dependencies += dependency('machine')
 dependencies += dependency('pollux')
 dependencies += dependency('utils')
 dependencies += dependency('picolibc')

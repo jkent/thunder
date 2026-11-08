@@ -10,11 +10,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "atags.h"
 #include "cache.h"
 #include "driver/power.h"
 #include "driver/nand.h"
 #include "irq.h"
+#include "lib/atags.h"
 #include "macros.h"
 #include "mmu.h"
 #include "thunder.h"

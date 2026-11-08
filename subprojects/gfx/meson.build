@@ -3,6 +3,7 @@
 
 project('gfx', 'c',
     version : '0.0.0',
+    meson_version: '>= 1.1.0',
     default_options : [
         'c_std=c17'
     ],
@@ -10,7 +11,7 @@ project('gfx', 'c',
 
 inc = include_directories('include')
 dependencies = []
-dependencies += dependency('mach')
+dependencies += dependency('machine')
 dependencies += dependency('pollux')
 dependencies += dependency('picolibc')
 dependencies += dependency('utils')

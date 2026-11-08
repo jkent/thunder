@@ -11,12 +11,12 @@
 #include <sys/queue.h>
 
 #include "arm.h"
-#include "bch.h"
 #include "cache.h"
 #include "driver/nand.h"
 #include "driver/timer.h"
 #include "io.h"
 #include "irq.h"
+#include "lib/bch.h"
 #include "mach/mcus.h"
 #include "math.h"
 

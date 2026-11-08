@@ -10,7 +10,7 @@ subproject('picolibc', default_options: [
     'picocrt=false',
 ])
 
-subproject('mach', default_options: [
+subproject('machine', default_options: [
     'use_freertos=true',
 ])
 
@@ -18,7 +18,7 @@ inc = include_directories('include')
 dependencies = []
 dependencies += dependency('freertos')
 dependencies += dependency('gfx')
-dependencies += dependency('mach')
+dependencies += dependency('machine')
 dependencies += dependency('picolibc')
 #dependencies += dependency('tinyusb')
 dependencies += dependency('utils')

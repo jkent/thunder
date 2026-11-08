@@ -10,8 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "debug.h"
 #include "driver/udc.h"
+#include "lib/debug.h"
 #include "lib/usb_ch9.h"
 #include "thunder.h"
 #include "thunder_descriptors.h"

@@ -3,6 +3,7 @@
 
 project('utils', 'c',
     version : '0.0.0',
+    meson_version: '>= 1.1.0',
     default_options : [
         'c_std=c17'
     ],
@@ -13,11 +14,11 @@ dependencies = []
 dependencies += dependency('picolibc')
 
 utils = static_library('utils',
-    'src'/'atags.c',
-    'src'/'bch.c',
-    'src'/'crc32.c',
-    'src'/'debug.c',
-    'src'/'secded.c',
+    'src'/'lib'/'atags.c',
+    'src'/'lib'/'bch.c',
+    'src'/'lib'/'crc32.c',
+    'src'/'lib'/'debug.c',
+    'src'/'lib'/'secded.c',
 
     include_directories : inc,
     dependencies : dependencies,
