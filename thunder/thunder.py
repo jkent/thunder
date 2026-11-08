@@ -87,9 +87,10 @@ class Thunder:
                 if no_rsp:
                     return b''
                 hdr_len, status, rsp_len = rsp_hdr.unpack_from(data_in)
+                rsp = data_in[hdr_len:hdr_len + rsp_len]
                 if status != Status.OK:
-                    raise ThunderError(status, data_in[hdr_len:hdr_len + rsp_len])
-                return data_in[hdr_len:hdr_len + rsp_len]
+                    raise ThunderError(status, rsp)
+                return rsp
         except usb1.USBErrorNoDevice:
             if self._handle:
                 self._handle.close()

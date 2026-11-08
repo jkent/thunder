@@ -7,13 +7,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "arm/irq.h"
 #include "gfx/fb.h"
 #include "gfx/con.h"
 #include "gfx/font8x16.h"
-#include "lib/io.h"
-#include "lib/macros.h"
+#include "irq.h"
+#include "io.h"
 #include "mach/dpc.h"
+#include "macros.h"
 
 
 static void con_update(void *arg)

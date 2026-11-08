@@ -7,12 +7,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "arm/irq.h"
 #include "driver/gpio.h"
-#include "lib/io.h"
-#include "lib/macros.h"
+#include "io.h"
+#include "irq.h"
 #include "mach/alive.h"
 #include "mach/gpio.h"
+#include "macros.h"
 
 
 static gpio_irq_handler_t gpio_irq_handlers[96];

@@ -2,7 +2,7 @@
 
 #include "driver/spi.h"
 #include "driver/timer.h"
-#include "lib/io.h"
+#include "io.h"
 #include "mach/gpio.h"
 #include "mach/spi.h"
 

@@ -18,7 +18,7 @@
 #include <stdint.h>
 
 #include "arm.h"
-#include "lib/macros.h"
+#include "macros.h"
 
 
 #ifdef __cplusplus

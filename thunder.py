@@ -69,6 +69,8 @@ class ThunderApp(Cmd):
 
         self._thunder = Thunder()
 
+        self._nand_lock = threading.Lock()
+
     def get_bottom_toolbar(self) -> AnyFormattedText:
         if self._toolbar is None or self._toolbar.is_done() or time() > self._toolbar_last_switch + 2:
             self._toolbar = Statusbar.next_task()
@@ -115,8 +117,7 @@ class ThunderApp(Cmd):
         if not args.slow:
             loader.change_baudrate(1500000)
         builder = Builder('thunder')
-        if not builder.binary.exists() or args.rebuild:
-            builder.build(args.rebuild)
+        builder.build(args.rebuild)
         self.pfeedback('Loading Thunder...', style='yellow')
         with builder.binary.open('rb') as f:
             loader.memory_load(f, 0)
@@ -323,6 +324,9 @@ class ThunderApp(Cmd):
         getattr(self, 'nand_' + args.subcommand)(args)
 
     def nand_dump(self, args: argparse.Namespace):
+        if self._nand_lock.locked():
+            raise RuntimeError('NAND is currently locked')
+
         with Statusbar('Fetching NAND info'):
             info = self._thunder.nand_info(args.chip_num)
 
@@ -341,7 +345,7 @@ class ThunderApp(Cmd):
         page_size = info.raw_page_size if args.raw else info.page_size
 
         def task():
-            with f:
+            with f, self._nand_lock:
                 address = args.address
                 remaining = length
                 with Statusbar(f'Dumping NAND to {args.file or 'console'}', length) as bar:
@@ -370,6 +374,9 @@ class ThunderApp(Cmd):
         threading.Thread(target=task, daemon=True).start()
 
     def nand_erase(self, args: argparse.Namespace):
+        if self._nand_lock.locked():
+            raise RuntimeError('NAND is currently locked')
+
         with Statusbar('Fetching NAND info'):
             info = self._thunder.nand_info(args.chip_num)
 
@@ -378,6 +385,9 @@ class ThunderApp(Cmd):
                 self._thunder.nand_erase_block(block, args.chip_num)
 
     def nand_info(self, args: argparse.Namespace):
+        if self._nand_lock.locked():
+            raise RuntimeError('NAND is currently locked')
+
         with Statusbar('Fetching NAND info'):
             info = self._thunder.nand_info(args.chip_num)
         nand_id = info.chip_id.to_bytes(8, 'little').hex(' ').upper()
@@ -392,6 +402,9 @@ class ThunderApp(Cmd):
             print(f'    Bad blocks: {' '.join(map(str, info.bad_blocks))}')
 
     def nand_load(self, args: argparse.Namespace):
+        if self._nand_lock.locked():
+            raise RuntimeError('NAND is currently locked')
+
         with Statusbar('Fetching NAND info'):
             info = self._thunder.nand_info(args.chip_num)
 
@@ -400,7 +413,7 @@ class ThunderApp(Cmd):
         page_size = info.raw_page_size if args.raw else info.page_size
 
         def task():
-            with f:
+            with f, self._nand_lock:
                 address = args.address
                 remaining = length
                 with Statusbar(f'Loading NAND from {args.file}', length) as bar:
@@ -423,14 +436,20 @@ class ThunderApp(Cmd):
         threading.Thread(target=task, daemon=True).start()
 
     def nand_scan(self, args: argparse.Namespace):
+        if self._nand_lock.locked():
+            raise RuntimeError('NAND is currently locked')
+
         with Statusbar('Rescaning NAND'):
             detected = self._thunder.nand_scan(args.chip_num)
-        if detected:
-            self.psuccess('NAND chip detected')
-        else:
-            self.perror('NAND chip not detected')
+            if detected:
+                self.psuccess('NAND chip detected')
+            else:
+                self.perror('NAND chip not detected')
 
     def nand_mark_good(self, args: argparse.Namespace):
+        if self._nand_lock.locked():
+            raise RuntimeError('NAND is currently locked')
+
         self._thunder.nand_mark_good(args.block, args.chip_num)
 
     def do_power_off(self, args):
@@ -455,8 +474,7 @@ class ThunderApp(Cmd):
             self.pfeedback('Building Thunder', style='yellow')
             try:
                 os.environ['CLICOLOR_FORCE'] = '1'
-                if builder.build(args.rebuild) != 0:
-                    self.perror('Error building Thunder')
+                builder.build(args.rebuild)
             except Exception as e:
                 self.pexcept(e)
 
@@ -492,13 +510,22 @@ class ThunderApp(Cmd):
                             help='serial baudrate')
         return parser
 
+    def do_stress(self, args):
+        from random import randbytes
+        while True:
+            try:
+                data_out = randbytes(1<<20)
+                data_in = self._thunder.loopback(data_out)
+                assert data_out == data_in
+            except AssertionError:
+                print(len(data_out), len(data_in))
+            print('.', end='', flush=True)
+
     @with_argparser(terminal_parser)
     def do_terminal(self, args: argparse.Namespace):
         '''Starts an interactive terminal session.'''
         port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
         baudrate = args.baudrate or 115200
-
-        port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
         serial = Serial(port, baudrate)
         Terminal(serial).run()
         serial.close()

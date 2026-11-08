@@ -9,38 +9,22 @@ project('utils', 'c',
 )
 
 inc = include_directories('include')
-build_deps = []
-build_deps += dependency('mach_api')
-build_deps += dependency('picolibc')
+dependencies = []
+dependencies += dependency('picolibc')
 
 utils = static_library('utils',
-    'src'/'arm'/'exception.c',
-    'src'/'arm'/'irq.c',
-    'src'/'arm'/'mmu.c',
-
-    'src'/'lib'/'atags.c',
-    'src'/'lib'/'bch.c',
-    'src'/'lib'/'crc32.c',
-    'src'/'lib'/'debug.c',
-    'src'/'lib'/'secded.c',
+    'src'/'atags.c',
+    'src'/'bch.c',
+    'src'/'crc32.c',
+    'src'/'debug.c',
+    'src'/'secded.c',
 
     include_directories : inc,
-    dependencies : build_deps,
-    install : false,
-)
-
-utils_arm = static_library('utils_arm',
-    'src'/'arm'/'cache.S',
-    'src'/'arm'/'exception.S',
-    'src'/'arm'/'helpers.arm.c',
-
-    c_args : ['-marm'],
-    include_directories : inc,
-    dependencies : build_deps,
+    dependencies : dependencies,
     install : false,
 )
 
 utils_dep = declare_dependency(
     include_directories : inc,
-    link_with : [utils, utils_arm],
+    link_with : [utils],
 )

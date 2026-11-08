@@ -6,14 +6,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "arm/irq.h"
 #include "driver/dma.h"
-#include "lib/io.h"
-#include "lib/macros.h"
+#include "io.h"
+#include "irq.h"
+#include "macros.h"
 #include "mach/dma.h"
 
 
-static dma_channel_t dma_channels[8] = {
+static dma_channel_t dma_channel[8] = {
     {.base = DMA0_BASE},
     {.base = DMA1_BASE},
     {.base = DMA2_BASE},
@@ -28,8 +28,8 @@ static void dma_irq(void *arg)
 {
     (void) arg;
 
-    for (int i = 0; i < COUNTOF(dma_channels); i++) {
-        dma_channel_t *channel = &dma_channels[i];
+    for (int i = 0; i < COUNTOF(dma_channel); i++) {
+        dma_channel_t *channel = &dma_channel[i];
         if (io_read32(channel->base + DMA_MODE) & DMA_MODE_INTPEND) {
             io_setbits32(channel->base + DMA_MODE, DMA_MODE_INTPEND);
             if (channel->complete) {
@@ -42,14 +42,17 @@ static void dma_irq(void *arg)
 
 void dma_init(void)
 {
+    for (int i = 0; i < COUNTOF(dma_channel); i++) {
+        dma_abort(&dma_channel[i]);
+    }
     irq_register(IRQN_DMA, dma_irq, NULL);
     irq_enable(IRQN_DMA);
 }
 
 dma_channel_t *dma_alloc_channel(void)
 {
-    for (int i = 0; i < COUNTOF(dma_channels); i++) {
-        dma_channel_t *channel = &dma_channels[i];
+    for (int i = 0; i < COUNTOF(dma_channel); i++) {
+        dma_channel_t *channel = &dma_channel[i];
         if (channel->allocated) {
             continue;
         }

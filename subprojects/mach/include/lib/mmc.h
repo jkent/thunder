@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "lib/macros.h"
+#include "macros.h"
 
 
 #define MMC_BLOCK_SIZE                  U(512)

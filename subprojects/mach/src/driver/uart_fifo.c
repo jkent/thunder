@@ -7,14 +7,15 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <sys/errno.h>
 
-#include "arm/irq.h"
+#include "irq.h"
 #include "driver/uart_fifo.h"
-#include "lib/io.h"
+#include "io.h"
 #include "mach/uart.h"
-#include "sys/errno.h"
 
-#include "kcond.h"
+#include "FreeRTOS.h"
+#include "semphr.h"
 
 
 #define QUEUE_SIZE 64
@@ -27,7 +28,7 @@ struct queue {
 };
 
 static queue_t tx_queue, rx_queue;
-static kcond_t tx_ready, rx_ready;
+static SemaphoreHandle_t tx_ready, rx_ready;
 
 static size_t tx_fifo_count(void)
 {
@@ -47,6 +48,7 @@ static void uart0_fifo_irq_handler(void *arg)
 {
     (void) arg;
     uint8_t ch;
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
 
     const uint16_t intstatus = io_read16(UART0_BASE + UART_INTSTATUS);
     if (intstatus & UART_INTSTATUS_TXPEND) {
@@ -55,7 +57,7 @@ static void uart0_fifo_irq_handler(void *arg)
             io_write16(UART0_BASE + UART_THB, ch);
             tx_queue.head++;
         }
-        kcond_signal(&tx_ready);
+        xSemaphoreGiveFromISR(tx_ready, &xHigherPriorityTaskWoken);
     }
     if (intstatus & UART_INTSTATUS_RXPEND) {
         while (rx_fifo_count() != 0) {
@@ -65,7 +67,7 @@ static void uart0_fifo_irq_handler(void *arg)
                 rx_queue.tail++;
             }
         }
-        kcond_signal(&rx_ready);
+        xSemaphoreGiveFromISR(rx_ready, &xHigherPriorityTaskWoken);
     }
     io_write16(UART0_BASE + UART_INTSTATUS, intstatus);
 }
@@ -103,7 +105,7 @@ int uart0_fifo_putch(const int ch, bool blocking)
     }
 
     if (tx_queue.tail - tx_queue.head >= QUEUE_SIZE) {
-        kcond_wait(&tx_ready, NULL, KTICK_MAX);
+        xSemaphoreTake(tx_ready, portMAX_DELAY);
     }
 
     tx_queue.buf[tx_queue.tail & (sizeof(tx_queue.buf) - 1)] = ch;
@@ -118,7 +120,7 @@ int uart0_fifo_getch(const bool blocking)
     }
 
     if (rx_queue.head == rx_queue.tail) {
-        kcond_wait(&rx_ready, NULL, KTICK_MAX);
+        xSemaphoreTake(rx_ready, portMAX_DELAY);
     }
 
     const uint8_t ch = rx_queue.buf[rx_queue.head & (sizeof(rx_queue.buf) - 1)];

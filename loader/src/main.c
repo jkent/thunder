@@ -9,18 +9,18 @@
 #include <string.h>
 
 #include "arm.h"
-#include "arm/cache.h"
-#include "arm/irq.h"
-#include "arm/mmu.h"
+#include "bch.h"
+#include "cache.h"
+#include "io.h"
+#include "irq.h"
 #include "driver/nand.h"
 #include "driver/power.h"
 #include "gfx/dp.h"
 #include "gfx/fb.h"
-#include "lib/bch.h"
-#include "lib/io.h"
-#include "lib/macros.h"
+#include "macros.h"
 #include "mach/gpio.h"
 #include "mach/uart.h"
+#include "mmu.h"
 
 #include "early.h"
 #include "math.h"
@@ -59,7 +59,7 @@ void nand_boot(void)
 {
     bch_init();
     nand_init();
-    nand_chip_t *nand = nand_select(0);
+    nand_chip_t *nand = nand_acquire(0, 0);
 
     uint8_t *data = (uint8_t *) early_data.memory_base + 0x8000;
     uint8_t *p = data;

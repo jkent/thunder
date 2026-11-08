@@ -1,3 +1,9 @@
 [submodule "subprojects/picolibc"]
 	path = subprojects/picolibc
 	url = git@github.com:jkent/picolibc
+[submodule "subprojects/freertos/FreeRTOS-Kernel"]
+	path = subprojects/freertos/FreeRTOS-Kernel
+	url = https://github.com/FreeRTOS/FreeRTOS-Kernel
+[submodule "subprojects/tinyusb/tinyusb"]
+	path = subprojects/tinyusb/tinyusb
+	url = https://github.com/hathach/tinyusb

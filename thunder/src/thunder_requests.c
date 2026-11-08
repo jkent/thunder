@@ -9,17 +9,17 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#include <arm/irq.h>
 
-#include "arm/cache.h"
-#include "arm/mmu.h"
+#include "atags.h"
+#include "cache.h"
 #include "driver/power.h"
 #include "driver/nand.h"
-#include "entry.h"
-#include "lib/atags.h"
-#include "lib/macros.h"
+#include "irq.h"
+#include "macros.h"
+#include "mmu.h"
 #include "thunder.h"
-#include "../../subprojects/mach/include/driver/nand.h"
+
+#include "entry.h"
 
 
 #define MACH_LF1000 0x7EC
@@ -344,8 +344,9 @@ static void req_nand_erase_block(const void *buf, size_t len)
     }
 
     bool success = false;
-    if (nand_acquire(req->chip_num, MS_TO_KTICK(1000))) {
+    if (nand_acquire(req->chip_num, pdMS_TO_TICKS(1000))) {
         success = nand_erase_block(req->block * nand->pages_per_block);
+        nand_release();
     }
 
     if (success) {
@@ -389,13 +390,13 @@ static void req_nand_read_page(const void *buf, size_t len)
     size_t size;
     if (req->raw) {
         size = nand->raw_page_size;
-        if (nand_acquire(req->chip_num, MS_TO_KTICK(1000))) {
+        if (nand_acquire(req->chip_num, pdMS_TO_TICKS(1000))) {
             status = nand_read_page_raw(req->page, data);
             nand_release();
         }
     } else {
         size = nand->info->page_size;
-        if (nand_acquire(req->chip_num, MS_TO_KTICK(1000))) {
+        if (nand_acquire(req->chip_num, pdMS_TO_TICKS(1000))) {
             status = nand_read_page(req->page, data);
             nand_release();
         }
@@ -445,7 +446,7 @@ static void req_nand_write_page(const void *buf, size_t len)
     }
 
     bool status = false;
-    if (nand_acquire(req->chip_num, MS_TO_KTICK(1000))) {
+    if (nand_acquire(req->chip_num, pdMS_TO_TICKS(1000))) {
         if (req->raw) {
             status = nand_write_page_raw(req->page, req->data);
         } else {

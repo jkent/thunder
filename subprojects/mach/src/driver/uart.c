@@ -11,9 +11,9 @@
 
 #include "driver/clock.h"
 #include "driver/uart.h"
-#include "lib/io.h"
-#include "lib/macros.h"
+#include "io.h"
 #include "mach/uart.h"
+#include "macros.h"
 
 
 const static int baudrates[] = {

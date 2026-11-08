@@ -3,15 +3,20 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <stddef.h>
+
 #include "didj/buttons.h"
+#include "driver/power.h"
+#include "driver/timer.h"
 #include "gfx/con.h"
 #include "gfx/dp.h"
 #include "gfx/fb.h"
 #include "gfx/menu.h"
-#include "driver/power.h"
-#include "driver/timer.h"
-#include "kernel.h"
 #include "lib/btn.h"
+#include "macros.h"
+
+#include "FreeRTOS.h"
+#include "task.h"
 
 
 static menu_t menu_root;
@@ -147,11 +152,10 @@ static void menu_task_fn(void *arg)
     button_data_t home_btn = {0};
 
     while (1) {
-        ktask_sleep(MS_TO_KTICK(10));
+        vTaskDelay(pdMS_TO_TICKS(10));
         uint32_t buttons = btn_debounce(buttons_read());
         uint32_t now = timer_get_us();
 
-        power_task(100);
         if (btn_repeat(&up_btn, now, buttons & BIT(BTN_U & 0x1F))) {
             menu_move(menu_data, -1);
         }
@@ -167,16 +171,12 @@ static void menu_task_fn(void *arg)
         if (btn_oneshot(&home_btn, now, buttons & BIT(BTN_HOME & 0x1F))) {
             menu_home(menu_data);
         }
+        power_task(100);
     }
 }
 
 void register_menu_task(void)
 {
-    static ktask_t task;
-    const ktask_info_t task_info = {
-        .fn = menu_task_fn,
-        .name = "menu",
-        .stack_size = 0x400,
-    };
-    ktask_register(&task, &task_info);
+    static TaskHandle_t task;
+    xTaskCreate(menu_task_fn, "menu", 0x1000, NULL, tskIDLE_PRIORITY + 2, &task);
 }

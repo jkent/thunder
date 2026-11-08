@@ -4,8 +4,8 @@
  */
 
 #include "arm.h"
+#include "asm.S"
 #include "entry.h"
-#include "lib/asm.S"
 #include "mach/mcuy.h"
 
     .syntax unified

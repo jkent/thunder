@@ -8,15 +8,7 @@ project('mach', 'c',
     ],
 )
 
-inc = include_directories('include')
-dependencies = []
-dependencies += dependency('mach_api')
-build_deps = dependencies
-build_deps += dependency('kernel_api')
-build_deps += dependency('utils')
-build_deps += dependency('picolibc')
-
-mach = static_library('mach',
+sources = files(
     'src'/'driver'/'clock.c',
     'src'/'driver'/'dma.c',
     'src'/'driver'/'dram.c',
@@ -29,20 +21,42 @@ mach = static_library('mach',
     'src'/'driver'/'systick.c',
     'src'/'driver'/'timer.c',
     'src'/'driver'/'uart.c',
-    'src'/'driver'/'uart_fifo.c',
-    'src'/'driver'/'udc.c',
-
     'src'/'lib'/'btn.c',
     'src'/'lib'/'mmc.c',
     'src'/'lib'/'stdio.c',
+)
 
+use_freertos = get_option('use_freertos')
+
+compile_args = []
+dependencies = []
+dependencies += dependency('arm')
+if use_freertos
+    compile_args += [
+        '-DUSE_FREERTOS=1',
+    ]
+    add_project_arguments('-DUSE_FREERTOS=1', language: 'c')
+    dependencies += dependency('freertos')
+    sources += files(
+        'src'/'driver'/'uart_fifo.c',
+        'src'/'driver'/'udc.c',
+    )
+endif
+dependencies += dependency('pollux')
+dependencies += dependency('utils')
+dependencies += dependency('picolibc')
+inc = include_directories('include')
+
+mach = static_library('mach',
+    sources,
     include_directories : inc,
-    dependencies : build_deps,
+    dependencies : dependencies,
     install : false,
 )
 
 mach_dep = declare_dependency(
     dependencies : dependencies,
+    compile_args : compile_args,
     include_directories : inc,
     link_with : [mach],
 )

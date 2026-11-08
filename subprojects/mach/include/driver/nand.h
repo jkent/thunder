@@ -8,10 +8,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#if USE_KERNEL
-#include "ktypes.h"
-#endif
-
 
 #define NAND_SECTOR_SIZE 512
 
@@ -54,9 +50,5 @@ bool nand_write_page_raw(uint32_t page, const void *data);
 bool nand_read_page(uint32_t page, void *data);
 bool nand_write_page(uint32_t page, const void *data);
 
-#if USE_DMA && USE_KERNEL
-nand_chip_t *nand_acquire(int chip_num, ktick_t ticks);
+nand_chip_t *nand_acquire(int chip_num, uint32_t ticks);
 void nand_release(void);
-#else
-nand_chip_t *nand_select(int chip_num);
-#endif

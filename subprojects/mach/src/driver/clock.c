@@ -7,7 +7,7 @@
 
 #include "arm.h"
 #include "driver/clock.h"
-#include "lib/io.h"
+#include "io.h"
 #include "mach/clkpwr.h"
 
 

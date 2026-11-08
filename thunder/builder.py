@@ -7,6 +7,9 @@ from os import path
 from pathlib import Path
 
 
+class BuildError(RuntimeError):
+    pass
+
 ROOT_DIR = Path(path.dirname(__file__), '..').resolve()
 
 class Builder:
@@ -40,14 +43,10 @@ class Builder:
             if line:
                 self.printer(line, end='')
 
-        return process.poll()
+        if process.poll():
+            raise BuildError("Error running meson")
 
-    def build(self, rebuild=False):
-        if not self.builddir.exists() or rebuild:
-            rc = self._meson(rebuild)
-            if rc != 0:
-                return rc
-
+    def _ninja(self):
         command = ['ninja', '-C', self.builddir]
         process = subprocess.Popen(
             command, cwd=ROOT_DIR,
@@ -62,4 +61,11 @@ class Builder:
                 break
             if line:
                 self.printer(line, end='')
-        return process.poll()
+
+        if process.poll():
+            raise BuildError("Error running ninja")
+
+    def build(self, rebuild=False):
+        if not self.builddir.exists() or rebuild:
+            self._meson(rebuild)
+        self._ninja()

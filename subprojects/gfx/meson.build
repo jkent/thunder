@@ -10,11 +10,10 @@ project('gfx', 'c',
 
 inc = include_directories('include')
 dependencies = []
-dependencies += dependency('mach_api')
-build_deps = dependencies
-build_deps += dependency('mach')
-build_deps += dependency('picolibc')
-build_deps += dependency('utils')
+dependencies += dependency('mach')
+dependencies += dependency('pollux')
+dependencies += dependency('picolibc')
+dependencies += dependency('utils')
 
 gfx = static_library('gfx',
     'src'/'gfx'/'dp_didj.c',
@@ -24,7 +23,7 @@ gfx = static_library('gfx',
     'src'/'gfx'/'menu.c',
 
     include_directories : inc,
-    dependencies : build_deps,
+    dependencies : dependencies,
     install : false,
 )
 

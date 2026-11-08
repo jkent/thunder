@@ -28,70 +28,13 @@ struct usb_config_descriptor {
     struct usb_ep_descriptor if0_ep[2];
 } __packed;
 
-alignas(2)
-static struct usb_device_descriptor hs_dev_desc = {
-    .bLength            = sizeof(struct usb_device_descriptor),
-    .bDescriptorType    = USB_DESC_DEVICE,
-    .bcdUSB             = USB_SRN_2_0,
-    .bMaxPacketSize0    = 64,
-    .idVendor           = USB_VID,
-    .idProduct          = USB_PID,
-    .bcdDevice          = DEV_VER,
-    .iManufacturer      = 1,
-    .iProduct           = 2,
-    .iSerialNumber      = 3,
-    .bNumConfigurations = 1,
-};
-
-alignas(2)
-static struct usb_device_qualifier_descriptor hs_dq_desc = {
-    .bLength            = sizeof(struct usb_device_qualifier_descriptor),
-    .bDescriptorType    = USB_DESC_DEVICE_QUALIFIER,
-    .bcdUSB             = USB_SRN_2_0,
-    .bMaxPacketSize0    = 64,
-    .bNumConfigurations = 1,
-};
-
-alignas(2)
-static struct usb_config_descriptor hs_cfg_desc = {
-    .cfg = {
-        .bLength                = sizeof(struct usb_cfg_descriptor),
-        .bDescriptorType        = USB_DESC_CONFIGURATION,
-        .wTotalLength           = sizeof(struct usb_config_descriptor),
-        .bNumInterfaces         = 1,
-        .bConfigurationValue    = 1,
-        .bmAttributes           = USB_SCD_SELF_POWERED,
-    },
-    .if0 = {
-        .bLength                = sizeof(struct usb_if_descriptor),
-        .bDescriptorType        = USB_DESC_INTERFACE,
-        .bInterfaceNumber       = 0,
-        .bAlternateSetting      = 0,
-        .bNumEndpoints          = 2,
-        .iInterface             = 4,
-    },
-    .if0_ep[0] = {
-        .bLength                = sizeof(struct usb_ep_descriptor),
-        .bDescriptorType        = USB_DESC_ENDPOINT,
-        .bEndpointAddress       = USB_BULK_EP_OUT,
-        .bmAttributes           = USB_EP_TYPE_BULK,
-        .wMaxPacketSize         = 512,
-    },
-    .if0_ep[1] = {
-        .bLength                = sizeof(struct usb_ep_descriptor),
-        .bDescriptorType        = USB_DESC_ENDPOINT,
-        .bEndpointAddress       = USB_BULK_EP_IN,
-        .bmAttributes           = USB_EP_TYPE_BULK,
-        .wMaxPacketSize         = 512,
-    },
-};
 
 alignas(2)
 static struct usb_device_descriptor fs_dev_desc = {
     .bLength            = sizeof(struct usb_device_descriptor),
     .bDescriptorType    = USB_DESC_DEVICE,
     .bcdUSB             = USB_SRN_2_0,
-    .bMaxPacketSize0    = 64,
+    .bMaxPacketSize0    = 8,
     .idVendor           = USB_VID,
     .idProduct          = USB_PID,
     .bcdDevice          = DEV_VER,
@@ -145,6 +88,64 @@ static struct usb_config_descriptor fs_cfg_desc = {
 };
 
 alignas(2)
+static struct usb_device_descriptor hs_dev_desc = {
+    .bLength            = sizeof(struct usb_device_descriptor),
+    .bDescriptorType    = USB_DESC_DEVICE,
+    .bcdUSB             = USB_SRN_2_0,
+    .bMaxPacketSize0    = 64,
+    .idVendor           = USB_VID,
+    .idProduct          = USB_PID,
+    .bcdDevice          = DEV_VER,
+    .iManufacturer      = 1,
+    .iProduct           = 2,
+    .iSerialNumber      = 3,
+    .bNumConfigurations = 1,
+};
+
+alignas(2)
+static struct usb_device_qualifier_descriptor hs_dq_desc = {
+    .bLength            = sizeof(struct usb_device_qualifier_descriptor),
+    .bDescriptorType    = USB_DESC_DEVICE_QUALIFIER,
+    .bcdUSB             = USB_SRN_2_0,
+    .bMaxPacketSize0    = 8,
+    .bNumConfigurations = 1,
+};
+
+alignas(2)
+static struct usb_config_descriptor hs_cfg_desc = {
+    .cfg = {
+        .bLength                = sizeof(struct usb_cfg_descriptor),
+        .bDescriptorType        = USB_DESC_CONFIGURATION,
+        .wTotalLength           = sizeof(struct usb_config_descriptor),
+        .bNumInterfaces         = 1,
+        .bConfigurationValue    = 1,
+        .bmAttributes           = USB_SCD_SELF_POWERED,
+    },
+    .if0 = {
+        .bLength                = sizeof(struct usb_if_descriptor),
+        .bDescriptorType        = USB_DESC_INTERFACE,
+        .bInterfaceNumber       = 0,
+        .bAlternateSetting      = 0,
+        .bNumEndpoints          = 2,
+        .iInterface             = 4,
+    },
+    .if0_ep[0] = {
+        .bLength                = sizeof(struct usb_ep_descriptor),
+        .bDescriptorType        = USB_DESC_ENDPOINT,
+        .bEndpointAddress       = USB_BULK_EP_OUT,
+        .bmAttributes           = USB_EP_TYPE_BULK,
+        .wMaxPacketSize         = 512,
+    },
+    .if0_ep[1] = {
+        .bLength                = sizeof(struct usb_ep_descriptor),
+        .bDescriptorType        = USB_DESC_ENDPOINT,
+        .bEndpointAddress       = USB_BULK_EP_IN,
+        .bmAttributes           = USB_EP_TYPE_BULK,
+        .wMaxPacketSize         = 512,
+    },
+};
+
+alignas(2)
 static struct usb_string_descriptor str0_desc = {
     .bLength = sizeof(struct usb_string_descriptor) + 2,
     .bDescriptorType = USB_DESC_STRING,
@@ -180,34 +181,10 @@ static struct usb_string_descriptor str4_desc = {
     .wString = INTERFACE_STRING,
 };
 
-static struct usb_string_descriptor *str_desc[] = {
+static struct usb_string_descriptor *str_desc_list[] = {
     &str0_desc,
     &str1_desc,
     &str2_desc,
     &str3_desc,
     &str4_desc,
 };
-
-static int irq_set_speed(udc_gadget_t *gadget, enum udc_speed speed)
-{
-    switch (speed) {
-    case UDC_SPEED_FULL:
-        gadget->desc.dev = &fs_dev_desc;
-        gadget->desc.other = &hs_dev_desc;
-        gadget->desc.dq = &fs_dq_desc;
-        gadget->desc.cfg = &fs_cfg_desc.cfg;
-        break;
-
-    case UDC_SPEED_HIGH:
-        gadget->desc.dev = &hs_dev_desc;
-        gadget->desc.other = &fs_dev_desc;
-        gadget->desc.dq = &hs_dq_desc;
-        gadget->desc.cfg = &hs_cfg_desc.cfg;
-        break;
-
-    default:
-        break;
-    }
-
-    return 0;
-}

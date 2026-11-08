@@ -3,32 +3,30 @@
  * SPDX-License-Identifier: MIT
  */
 
-
 #include <stdint.h>
 
-#include "arm/cache.h"
-#include "arm/exception.h"
-#include "arm/irq.h"
-#include "arm/mmu.h"
+#include "cache.h"
+#include "exception.h"
+#include "irq.h"
+#include "mmu.h"
 #include "driver/clock.h"
 #include "driver/dma.h"
 #include "driver/dram.h"
+#include "driver/uart.h"
 #include "driver/timer.h"
-#include "ktask.h"
+
+#include "FreeRTOS.h"
+#include "io.h"
+#include "task.h"
+#include "mach/timer.h"
 
 
 extern void app_main(void *user);
 
 void register_app_main(void)
 {
-    static ktask_t task;
-    const ktask_info_t task_info = {
-        .fn = app_main,
-        .name = "app_main",
-        .stack_size = 0x400,
-        .priority = 0,
-    };
-    ktask_register(&task, &task_info);
+    static TaskHandle_t task;
+    xTaskCreate(app_main, "main", 0x1000, NULL, tskIDLE_PRIORITY + 1, &task);
 }
 
 void _init(void)
@@ -41,8 +39,10 @@ void _init(void)
     dma_init();
 }
 
+void FreeRTOS_FIQ_Handler( void );
+
 int main(void)
 {
     register_app_main();
-    ktask_start();
+    vTaskStartScheduler();
 }

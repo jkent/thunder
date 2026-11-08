@@ -9,9 +9,9 @@
 
 #include "driver/nor.h"
 #include "driver/timer.h"
-#include "lib/io.h"
-#include "lib/macros.h"
+#include "io.h"
 #include "mach/mcus.h"
+#include "macros.h"
 
 
 static size_t chip_size[2];

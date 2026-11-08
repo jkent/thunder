@@ -10,7 +10,7 @@
 
 #include "gfx/dp.h"
 #include "gfx/fb.h"
-#include "lib/io.h"
+#include "io.h"
 #include "mach/alive.h"
 #include "mach/dpc.h"
 #include "mach/gpio.h"

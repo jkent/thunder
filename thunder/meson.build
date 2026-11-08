@@ -5,21 +5,23 @@ cc = meson.get_compiler('c')
 objcopy = find_program('objcopy')
 objdump = find_program('objdump')
 
-add_global_arguments('-DUSE_DMA=1', language: 'c')
-add_global_arguments('-DUSE_KERNEL=1', language: 'c')
-
 subproject('picolibc', default_options: [
     'multilib=false',
     'picocrt=false',
 ])
 
+subproject('mach', default_options: [
+    'use_freertos=true',
+])
+
 inc = include_directories('include')
-build_deps = []
-build_deps += dependency('gfx')
-build_deps += dependency('kernel')
-build_deps += dependency('mach')
-build_deps += dependency('picolibc')
-build_deps += dependency('utils')
+dependencies = []
+dependencies += dependency('freertos')
+dependencies += dependency('gfx')
+dependencies += dependency('mach')
+dependencies += dependency('picolibc')
+#dependencies += dependency('tinyusb')
+dependencies += dependency('utils')
 
 linker_script = custom_target('linker_script',
     input : 'src/linker.ld.S',
@@ -37,7 +39,7 @@ elf = executable(meson.project_name()+'.elf',
         'src'/'thunder_requests.c',
         'src'/'menu_task.c',
     ],
-    dependencies : build_deps,
+    dependencies : dependencies,
     include_directories : inc,
     link_args : ['-T', linker_script.full_path(), '-Wl,-Map=' + meson.current_build_dir()/meson.project_name()+'.map'],
     link_depends : linker_script,

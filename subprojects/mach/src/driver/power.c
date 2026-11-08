@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #include "driver/power.h"
-#include "lib/io.h"
+#include "io.h"
 #include "mach/alive.h"
 
 

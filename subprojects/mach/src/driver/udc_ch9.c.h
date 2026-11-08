@@ -5,6 +5,17 @@
 
 #pragma once
 
+
+static void ep0_xfer(void *buf, size_t length)
+{
+    static udc_xfer_t xfer;
+
+    memset(&xfer, 0, sizeof(xfer));
+    xfer.buf = buf;
+    xfer.length = length;
+    udc_ep_enqueue(udc.ep[0].address, &xfer);
+}
+
 /******************************************************************************/
 /* Setup packet handling */
 
@@ -44,7 +55,7 @@ static bool ch9_std_get_status(const struct usb_setup_packet *setup)
         if (udc.configuration == 0 || USB_EP_GET_IDX(ep) == 0 || ep >= 16) {
             break;
         }
-        status = udc_ep_is_halted(ep);
+        status = udc.ep[USB_EP_GET_IDX(ep)].halted;
         goto done;
 
     default:
@@ -54,7 +65,7 @@ static bool ch9_std_get_status(const struct usb_setup_packet *setup)
     return false;
 
 done:
-    udc_ep0_xfer(&status, sizeof(status));
+    ep0_xfer(&status, sizeof(status));
     return true;
 }
 
@@ -181,28 +192,44 @@ static bool ch9_std_get_descriptor(const struct usb_setup_packet *setup)
 
     switch ((uint8_t)(setup->wValue>>8)) {
     case USB_DESC_DEVICE:
-        desc = get_gadget_desc(dev);
+        if (udc.speed == UDC_SPEED_HIGH) {
+            desc = get_gadget_desc(hs_dev_desc);
+        } else {
+            desc = get_gadget_desc(fs_dev_desc);
+        }
         break;
 
     case USB_DESC_CONFIGURATION:
-        desc = get_gadget_desc(cfg);
+        if (udc.speed == UDC_SPEED_HIGH) {
+            desc = get_gadget_desc(hs_cfg_desc);
+        } else {
+            desc = get_gadget_desc(fs_cfg_desc);
+        }
         len = ((struct usb_cfg_descriptor *) desc)->wTotalLength;
         break;
 
     case USB_DESC_STRING:
         index = setup->wValue & 0xff;
-        if (index > gadget->desc.nstr) {
+        if (index > gadget->desc.str_desc_count) {
             break;
         }
-        desc = get_gadget_desc(str[index]);
+        desc = get_gadget_desc(str_desc_list[index]);
         break;
 
     case USB_DESC_DEVICE_QUALIFIER:
-        desc = get_gadget_desc(dq);
+        if (udc.speed == UDC_SPEED_HIGH) {
+            desc = get_gadget_desc(hs_dq_desc);
+        } else {
+            desc = get_gadget_desc(fs_dq_desc);
+        }
         break;
 
     case USB_DESC_OTHER_SPEED:
-        desc = get_gadget_desc(other);
+        if (udc.speed == UDC_SPEED_HIGH) {
+            desc = get_gadget_desc(fs_dev_desc);
+        } else {
+            desc = get_gadget_desc(hs_dev_desc);
+        }
         break;
 
     default:
@@ -217,7 +244,7 @@ static bool ch9_std_get_descriptor(const struct usb_setup_packet *setup)
         len = desc->bLength;
     }
     len = MIN(len, setup->wLength);
-    udc_ep0_xfer(desc, len);
+    ep0_xfer(desc, len);
     return true;
 }
 
@@ -231,7 +258,7 @@ static bool ch9_std_get_configuration(const struct usb_setup_packet *setup)
         return false;
     }
 
-    udc_ep0_xfer(&udc.configuration, 1);
+    ep0_xfer(&udc.configuration, 1);
     return true;
 }
 
@@ -251,7 +278,7 @@ static bool ch9_std_set_configuration(const struct usb_setup_packet *setup)
 
     uint8_t configuration = setup->wValue & 0xff;
 
-    int res = call_gadget_event(set_config, configuration);
+    int res = call_gadget_event(set_config, udc.speed, configuration);
     if (res >= 0) {
         udc.configuration = res;
         return true;
@@ -281,7 +308,7 @@ static bool ch9_std_get_interface(const struct usb_setup_packet *setup)
         return false;
     }
 
-    udc_ep0_xfer(&alt_setting, 1);
+    ep0_xfer(&alt_setting, 1);
     return true;
 }
 

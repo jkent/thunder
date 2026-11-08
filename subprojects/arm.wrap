@@ -1,0 +1,5 @@
+[wrap-file]
+directory = arm
+
+[provide]
+arm = arm_dep

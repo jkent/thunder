@@ -12,9 +12,9 @@
 #include <string.h>
 
 #include "driver/timer.h"
-#include "lib/log.h"
-#include "lib/macros.h"
 #include "lib/mmc.h"
+#include "log.h"
+#include "macros.h"
 
 
 #define MMC_DEFAULT_MAX_RETRIES     5

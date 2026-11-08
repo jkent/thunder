@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "lib/macros.h"
 #include "gfx/menu.h"
+#include "macros.h"
 
 
 static void menu_update(void *user)

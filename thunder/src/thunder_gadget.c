@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "debug.h"
 #include "driver/udc.h"
 #include "lib/usb_ch9.h"
 #include "thunder.h"
@@ -73,32 +74,41 @@ static int reset(udc_gadget_t *gadget)
 {
     (void) gadget;
 
-    udc_ep_disable(USB_BULK_EP_OUT);
-    udc_ep_disable(USB_BULK_EP_IN);
-    free(req_buffer);
-    req_buffer = NULL;
-    configuration = 0;
+    if (configuration == 1) {
+        udc_ep_disable(USB_BULK_EP_OUT);
+        udc_ep_disable(USB_BULK_EP_IN);
+        free(req_buffer);
+        req_buffer = NULL;
+        configuration = 0;
+    }
 
     return 0;
 }
 
-static int set_config(udc_gadget_t *gadget, int value)
+static int set_config(udc_gadget_t *gadget, udc_speed_t speed, int value)
 {
+    (void) gadget;
+
+    struct usb_config_descriptor *desc;
+
     if (configuration != value && value == 1) {
-        struct usb_config_descriptor *desc = (struct usb_config_descriptor *) gadget->desc.cfg;
+        if (speed == UDC_SPEED_HIGH) {
+            desc = &hs_cfg_desc;
+        } else {
+            desc = &fs_cfg_desc;
+        }
+
         udc_ep_enable(&desc->if0_ep[0]);
         udc_ep_enable(&desc->if0_ep[1]);
 
         req_buffer = malloc(SZ_4K + SZ_1M);
         if (req_buffer == NULL) {
-            udc_reset();
             return 0;
         }
 
         /* start an OUT transfer */
         udc_xfer_t *out_xfer = malloc(sizeof(udc_xfer_t));
         if (out_xfer == NULL) {
-            udc_reset();
             return 0;
         }
         out_xfer->length = SZ_4K + SZ_1M;
@@ -116,10 +126,15 @@ udc_gadget_t thunder_gadget = {
     .event = {
         .reset = reset,
         .set_config = set_config,
-        .irq_set_speed = irq_set_speed,
     },
-    .desc.str = str_desc,
-    .desc.nstr = COUNTOF(str_desc),
+    .desc.fs_dev_desc = &fs_dev_desc,
+    .desc.fs_dq_desc = &fs_dq_desc,
+    .desc.fs_cfg_desc = &fs_cfg_desc.cfg,
+    .desc.hs_dev_desc = &hs_dev_desc,
+    .desc.hs_dq_desc = &hs_dq_desc,
+    .desc.hs_cfg_desc = &hs_cfg_desc.cfg,
+    .desc.str_desc_list = str_desc_list,
+    .desc.str_desc_count = COUNTOF(str_desc_list),
 };
 
 void thunder_send_rsp(int16_t status, const void *data, size_t data_len)

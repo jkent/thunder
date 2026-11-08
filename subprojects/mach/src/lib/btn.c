@@ -8,8 +8,8 @@
 #include <stdio.h>
 
 #include "driver/gpio.h"
+#include "io.h"
 #include "lib/btn.h"
-#include "lib/io.h"
 #include "mach/gpio.h"
 
 

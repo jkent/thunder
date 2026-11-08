@@ -12,20 +12,24 @@
 #include <string.h>
 
 #include "arm.h"
-#include "arm/cache.h"
-#include "arm/irq.h"
+#include "cache.h"
 #include "driver/clock.h"
 #include "driver/dma.h"
 #include "driver/sdi.h"
 #include "driver/timer.h"
-#include "lib/io.h"
-#include "lib/log.h"
-#include "lib/macros.h"
+#include "io.h"
+#include "irq.h"
 #include "lib/mmc.h"
+#include "log.h"
 #include "mach/clkpwr.h"
 #include "mach/gpio.h"
 #include "mach/sdi.h"
+#include "macros.h"
 
+#if USE_FREERTOS
+#include "FreeRTOS.h"
+#include "semphr.h"
+#endif
 
 static void sdi_sysclock_init(mmc_device_t *mmc)
 {
@@ -106,6 +110,7 @@ static void sdi_rintsts_clear(mmc_device_t *dev)
     io_write32(sdi->base + SDI_RINTSTS, 0xffffffff);
 }
 
+#if USE_FREERTOS
 static void sdi_irq_handler(void *arg)
 {
     mmc_device_t *mmc = arg;
@@ -128,9 +133,12 @@ static void sdi_irq_handler(void *arg)
         sdi->irq_status = -ETIMEDOUT;
     }
     if (status & SDI_INT_CD) {
-        ksem_give_isr(&sdi->cd_sem);
+        BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+        xSemaphoreGiveFromISR(sdi->cd_sem, &xHigherPriorityTaskWoken);
+        /* TODO: switch task... */
     }
 }
+#endif
 
 static bool sdi_update_clock(mmc_device_t *mmc)
 {
@@ -248,14 +256,13 @@ static int sdi_send_cmd(mmc_device_t *mmc, struct mmc_cmd *cmd)
     }
 
     sdi_rintsts_clear(mmc);
-    sdi->cd_sem.count = 0;
-    sdi->dma_sem.count = 0;
     io_write32(sdi->base + SDI_INTMSK, SDI_INT_ERROR | SDI_INT_CD);
     io_write32(sdi->base + SDI_CMDARG, cmd->cmd_arg);
     io_write32(sdi->base + SDI_CMD, cmd->cmd_idx | flags);
 
     // Wait on CD
-    if (!ksem_take(&sdi->cd_sem, MS_TO_KTICK(100))) {
+#if USE_FREERTOS
+    if (!xSemaphoreTake(sdi->cd_sem, pdMS_TO_TICKS(100))) {
         err = -ETIMEDOUT;
         goto out;
     }
@@ -263,6 +270,7 @@ static int sdi_send_cmd(mmc_device_t *mmc, struct mmc_cmd *cmd)
         err = sdi->irq_status;
         goto out;
     }
+#endif
 
     if (cmd->resp_type & MMC_RSP_PRESENT) {
         cmd->resp_data[0] = io_read32(sdi->base + SDI_RESP0);
@@ -273,7 +281,9 @@ static int sdi_send_cmd(mmc_device_t *mmc, struct mmc_cmd *cmd)
         }
     }
 
+#if USE_FREERTOS
 out:
+#endif
     if (err < 0) {
         sdi_reset_fsm(mmc);
         sdi_update_clock(mmc);
@@ -283,15 +293,17 @@ out:
     return err;
 }
 
+#if USE_FREERTOS
 static void sdi_dma_complete(dma_channel_t *dma)
 {
     mmc_device_t *mmc = dma->user;
     sdi_data_t *sdi = mmc->driver_data;
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
 
     io_setbits32(dma->base + DMA_MODE, DMA_MODE_INTPEND);
 
     if (sdi->remaining == 0) {
-        ksem_give_isr(&sdi->dma_sem);
+        xSemaphoreGiveFromISR(sdi->dma_sem, &xHigherPriorityTaskWoken);
         return;
     }
 
@@ -300,6 +312,7 @@ static void sdi_dma_complete(dma_channel_t *dma)
     io_write16(dma->base + DMA_LENGTH, chunk - 1);
     io_setbits32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_INTENB | DMA_MODE_INTPEND);
 }
+#endif
 
 static int sdi_prepare(mmc_device_t *mmc, bool write, void *buf, size_t size)
 {
@@ -309,9 +322,9 @@ static int sdi_prepare(mmc_device_t *mmc, bool write, void *buf, size_t size)
     io_write32(sdi->base + SDI_BLKSIZ, block_size);
     io_write32(sdi->base + SDI_BYTCNT, size);
 
+#if USE_FREERTOS
     if (write) {
         dcache_clean_range((uintptr_t) buf, size);
-
         io_write32(sdi->dma->base + DMA_SRCADDR, (uintptr_t) buf);
         io_write32(sdi->dma->base + DMA_DSTADDR, sdi->base);
         size_t chunk = MIN(size, 1 << 16);
@@ -332,6 +345,7 @@ static int sdi_prepare(mmc_device_t *mmc, bool write, void *buf, size_t size)
                 DMA_MODE_DSTNOREQ | DMA_MODE_DSTIOSIZE32 |
                 DMA_MODE_SRCNOINC | DMA_MODE_SRCIOMODE | DMA_MODE_SRCIOSIZE32);
     }
+#endif
 
     return 0;
 }
@@ -342,12 +356,14 @@ static int sdi_read(mmc_device_t *mmc, uint32_t lba, void *buf, size_t size)
 
     sdi_data_t *sdi = mmc->driver_data;
 
+#if USE_FREERTOS
     // Wait for DMA finished
-    if (!ksem_take(&sdi->dma_sem, MS_TO_KTICK(2500))) {
+    if (!xSemaphoreTake(sdi->dma_sem, pdMS_TO_TICKS(2500))) {
         dma_abort(sdi->dma);
         sdi_reset_dma(mmc);
         return -ETIMEDOUT;
     }
+#endif
 
     dcache_inv_range((uintptr_t) buf, size);
 
@@ -365,12 +381,14 @@ static int sdi_write(mmc_device_t *mmc, uint32_t lba, const void *buf, size_t si
 
     sdi_data_t *sdi = mmc->driver_data;
 
+#if USE_FREERTOS
     // Wait for DMA finished
-    if (!ksem_take(&sdi->dma_sem, MS_TO_KTICK(2500))) {
+    if (!xSemaphoreTake(sdi->dma_sem, pdMS_TO_TICKS(2500))) {
         dma_abort(sdi->dma);
         sdi_reset_dma(mmc);
         return -ETIMEDOUT;
     }
+#endif
 
     // Wait for DTO
     while (!(io_read32(sdi->base + SDI_RINTSTS) & SDI_INT_DTO))
@@ -392,24 +410,27 @@ static int sdi_init(mmc_device_t *mmc, void *user)
         memcpy(&config, user, sizeof(sdi_config_t));
     }
 
+#if USE_FREERTOS
     sdi->dma = dma_alloc_channel();
     if (sdi->dma == NULL) {
         return -ENOMEM;
     }
     sdi->dma->complete = sdi_dma_complete;
     sdi->dma->user = mmc;
-
-    sdi->cd_sem.max = 1;
-    sdi->dma_sem.max = 1;
+    sdi->dma_sem = xSemaphoreCreateBinary();
+    sdi->cd_sem = xSemaphoreCreateBinary();
+#endif
 
     mmc->voltage = config.voltage == 0 ? OCR_VDD_MIN_2V7 : config.voltage;
 
     switch (config.interface_num) {
     case 0:
         sdi->base = SDI0_BASE;
+#if USE_FREERTOS
         io_write16(sdi->dma->base + DMA_REQID, DMA_REQID_SDMMC0);
         irq_register(IRQN_SDI0, sdi_irq_handler, mmc);
         irq_enable(IRQN_SDI0);
+#endif
         switch (config.bus_width) {
         case 1:
             mmc->bus_width = MMC_BUS_WIDTH_1;
@@ -427,9 +448,11 @@ static int sdi_init(mmc_device_t *mmc, void *user)
 
     case 1:
         sdi->base = SDI1_BASE;
+#if USE_FREERTOS
         io_write16(sdi->dma->base + DMA_REQID, DMA_REQID_SDMMC1);
         irq_register(IRQN_SDI1, sdi_irq_handler, mmc);
         irq_enable(IRQN_SDI1);
+#endif
         switch (config.bus_width) {
         case 1:
             mmc->bus_width = MMC_BUS_WIDTH_1;

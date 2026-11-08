@@ -1,0 +1,5 @@
+[wrap-file]
+directory = freertos
+
+[provide]
+freertos = freertos_dep

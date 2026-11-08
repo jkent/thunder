@@ -8,7 +8,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "ktypes.h"
+#include "FreeRTOS.h"
+#include "queue.h"
+
 #include "lib/usb_ch9.h"
 
 
@@ -29,18 +31,18 @@ struct udc_gadget_events {
     int (*reset)(udc_gadget_t *gadget);
     int (*suspend)(udc_gadget_t *gadget, bool state);
     int (*setup)(udc_gadget_t *gadget, const struct usb_setup_packet *setup);
-    int (*set_config)(udc_gadget_t *gadget, int value);
-    int (*ep0_complete)(udc_gadget_t *gadget, const udc_xfer_t *xfer);
-    int (*irq_set_speed)(udc_gadget_t *gadget, udc_speed_t speed);
+    int (*set_config)(udc_gadget_t *gadget, udc_speed_t speed, int value);
 };
 
 struct udc_gadget_descriptors {
-    struct usb_device_descriptor *dev;
-    struct usb_device_descriptor *other;
-    struct usb_device_qualifier_descriptor *dq;
-    struct usb_cfg_descriptor *cfg;
-    struct usb_string_descriptor **str;
-    int nstr;
+    struct usb_device_descriptor *fs_dev_desc;
+    struct usb_device_qualifier_descriptor *fs_dq_desc;
+    struct usb_cfg_descriptor *fs_cfg_desc;
+    struct usb_device_descriptor *hs_dev_desc;
+    struct usb_device_qualifier_descriptor *hs_dq_desc;
+    struct usb_cfg_descriptor *hs_cfg_desc;
+    struct usb_string_descriptor **str_desc_list;
+    int str_desc_count;
 };
 
 struct udc_gadget {
@@ -62,9 +64,9 @@ struct udc_xfer {
 };
 
 /* udc operations */
-void udc_init(void);
+void udc_enable(udc_gadget_t *new_gadget);
 void udc_reset(void);
-void udc_task(ktick_t ticks);
+void udc_task(TickType_t ticks);
 void udc_bind(udc_gadget_t *new_gadget);
 bool udc_get_vbus(void);
 uint16_t udc_get_status(void);

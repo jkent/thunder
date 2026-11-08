@@ -4,8 +4,8 @@
  */
 
 #include "arm.h"
+#include "asm.S"
 #include "early.h"
-#include "lib/asm.S"
 #include "mach/gpio.h"
 #include "mach/uart.h"
 

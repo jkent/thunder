@@ -8,9 +8,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "ksem.h"
 #include "lib/mmc.h"
+
+#if USE_FREERTOS
+#include "FreeRTOS.h"
+#include "semphr.h"
 #include "driver/dma.h"
+#endif
 
 
 typedef struct sdi_config sdi_config_t;
@@ -23,9 +27,11 @@ struct sdi_config {
 typedef struct sdi_data sdi_data_t;
 struct sdi_data {
     uint32_t base;
+#if USE_FREERTOS
     dma_channel_t *dma;
-    ksem_t cd_sem;
-    ksem_t dma_sem;
+    SemaphoreHandle_t cd_sem;
+    SemaphoreHandle_t dma_sem;
+#endif
     int irq_status;
     uint32_t cclk_in;
     uint32_t remaining;

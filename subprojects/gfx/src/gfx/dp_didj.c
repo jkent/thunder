@@ -12,12 +12,11 @@
 #include "driver/timer.h"
 #include "driver/spi.h"
 #include "gfx/dp.h"
-#include "lib/io.h"
-#include "lib/macros.h"
+#include "io.h"
 #include "mach/alive.h"
 #include "mach/dpc.h"
 #include "mach/gpio.h"
-
+#include "macros.h"
 
 
 #define CHIPID              0x96

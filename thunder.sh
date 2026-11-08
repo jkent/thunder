@@ -6,7 +6,7 @@ project="$1"
 
 if [ ! -d venv ]; then
     python -m venv venv
-    pip install cmd2 libusb1 pyserial
+    ./venv/bin/pip install cmd2 libusb1 pyserial
 fi
 . ./venv/bin/activate
 

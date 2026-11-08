@@ -7,10 +7,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "arm/irq.h"
+#include "io.h"
+#include "irq.h"
 #include "driver/clock.h"
 #include "driver/systick.h"
-#include "lib/io.h"
 #include "mach/timer.h"
 
 

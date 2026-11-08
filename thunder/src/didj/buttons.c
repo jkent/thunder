@@ -5,7 +5,7 @@
 
 #include "didj/buttons.h"
 #include "driver/gpio.h"
-#include "lib/io.h"
+#include "io.h"
 #include "mach/gpio.h"
 
 

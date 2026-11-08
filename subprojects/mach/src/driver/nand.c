@@ -10,29 +10,31 @@
 #include <string.h>
 #include <sys/queue.h>
 
-#include "arm/cache.h"
-#include "arm/irq.h"
+#include "arm.h"
+#include "bch.h"
+#include "cache.h"
 #include "driver/nand.h"
-
-#include "math.h"
 #include "driver/timer.h"
-#include "lib/bch.h"
-#include "lib/io.h"
+#include "io.h"
+#include "irq.h"
 #include "mach/mcus.h"
+#include "math.h"
 
 
 nand_chip_t nand_chip[2];
 static nand_chip_t *nand;
 
-#if USE_DMA && USE_KERNEL
+#if USE_FREERTOS
 
 #include "driver/dma.h"
-#include "kmut.h"
-#include "ksem.h"
 
-static kmut_t mut;
+#include "FreeRTOS.h"
+#include "semphr.h"
+
 static dma_channel_t *dma;
-static ksem_t dma_sem;
+
+SemaphoreHandle_t mut;
+SemaphoreHandle_t dma_sem;
 
 #endif
 
@@ -41,10 +43,14 @@ void nand_detect_chip(struct nand_chip *chip);
 static void wait_busy(void)
 {
     // ~100ns for 384 MHz
-    for (volatile int count = 0; count < 100; count++)
+    for (volatile int count = 0; count < 150; count++)
         ;
-    while (!(io_read32(MCUS_BASE + MCUS_NFCONTROL) & MCUS_NFCONTROL_RNB))
-        ;
+    uint32_t start = timer_get_us();
+    while (!(io_read32(MCUS_BASE + MCUS_NFCONTROL) & MCUS_NFCONTROL_RNB)) {
+        if (timer_get_us() - start > 1000) {
+            break;
+        }
+    }
 }
 
 static void nand_reset(void)
@@ -166,13 +172,16 @@ static bool is_block_bad(uint16_t block)
     return !!(nand->bad_blocks[block / 8] & BIT(block % 8));
 }
 
-#if USE_DMA && USE_KERNEL
+#if USE_FREERTOS
 static void dma_complete(dma_channel_t *_dma)
 {
     (void) _dma;
 
-    ksem_give_isr(&dma_sem);
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+    xSemaphoreGiveFromISR(dma_sem, &xHigherPriorityTaskWoken);
+    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
+#endif
 
 bool nand_scan(int chip_num)
 {
@@ -181,7 +190,7 @@ bool nand_scan(int chip_num)
     free(nand_chip[chip_num].bad_blocks);
     memset(&nand_chip[chip_num], 0, sizeof(nand_chip[chip_num]));
     nand_chip[chip_num].chip_num = chip_num;
-    if (nand_acquire(chip_num, KTICK_MAX)) {
+    if (nand_acquire(chip_num, 0xFFFFFFFF)) {
         nand_reset();
         nand->chip_id = nand_read_id();
         detected = detect_nand_chip();
@@ -189,25 +198,12 @@ bool nand_scan(int chip_num)
     }
     return detected;
 }
-#else
-
-bool nand_scan(int chip_num)
-{
-    free(nand_chip[chip_num].bad_blocks);
-    memset(&nand_chip[chip_num], 0, sizeof(nand_chip[chip_num]));
-    nand_chip[chip_num].chip_num = chip_num;
-    nand_select(chip_num);
-    nand_reset();
-    nand->chip_id = nand_read_id();
-    return detect_nand_chip();
-}
-
-#endif
 
 void nand_init(void)
 {
-#if USE_DMA && USE_KERNEL
-    dma_sem.max = 1;
+#if USE_FREERTOS
+    mut = xSemaphoreCreateMutex();
+    dma_sem = xSemaphoreCreateBinary();
 
     dma = dma_alloc_channel();
     if (dma == NULL) {
@@ -228,15 +224,17 @@ void nand_init(void)
     }
 }
 
-#if USE_DMA && USE_KERNEL
-nand_chip_t *nand_acquire(int chip_num, ktick_t ticks)
+nand_chip_t *nand_acquire(int chip_num, uint32_t ticks)
 {
     if (chip_num < 0 || chip_num > 1) {
         return NULL;
     }
-    if (!kmut_lock(&mut, ticks)) {
+
+#if USE_FREERTOS
+    if (!xSemaphoreTake(mut, ticks)) {
         return NULL;
     }
+#endif
     if (chip_num == 0) {
         io_clrbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
     } else {
@@ -249,25 +247,10 @@ nand_chip_t *nand_acquire(int chip_num, ktick_t ticks)
 void nand_release(void)
 {
     nand = NULL;
-    kmut_unlock(&mut);
-}
-
-#else
-
-nand_chip_t *nand_select(int chip_num)
-{
-    if (chip_num == 0) {
-        io_clrbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
-    } else if (chip_num == 1) {
-        io_setbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
-    } else {
-        nand = NULL;
-        return nand;
-    }
-    nand = &nand_chip[chip_num];
-    return nand;
-}
+#if USE_FREERTOS
+    xSemaphoreGive(mut);
 #endif
+}
 
 uint8_t nand_status(void)
 {
@@ -309,23 +292,20 @@ bool nand_read_page_raw(uint32_t page, void *data)
     wait_busy();
 
     /* read page data */
-#if USE_DMA && USE_KERNEL
-
+#if USE_FREERTOS
     io_write32(dma->base + DMA_SRCADDR, NAND_BASE + NAND_DATA);
     io_write32(dma->base + DMA_DSTADDR, (uintptr_t) data);
     io_write16(dma->base + DMA_LENGTH, nand->raw_page_size - 1);
     io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_INTENB | DMA_MODE_INTPEND |
             DMA_MODE_DSTIOSIZE32 | DMA_MODE_SRCNOINC | DMA_MODE_SRCIOSIZE32);
-    ksem_take(&dma_sem, KTICK_MAX);
+    if (xSemaphoreTake(dma_sem, pdMS_TO_TICKS(1000)) == pdFAIL) {
+        return false;
+    }
     dcache_inv_range((uintptr_t) data, nand->raw_page_size);
-    dwb();
-
 #else
-
     for (int i = 0; i < nand->raw_page_size; i += 4) {
         *(uint32_t *) (data + i) = io_read32(NAND_BASE + NAND_DATA);
     }
-
 #endif
 
     return true;
@@ -350,23 +330,20 @@ bool nand_write_page_raw(uint32_t page, const void *data)
     send_address((int) page, 0);
 
     /* write data */
-#if USE_DMA && USE_KERNEL
-
+#if USE_FREERTOS
     dcache_clean_range((uintptr_t) data, nand->raw_page_size);
-    dwb();
     io_write32(dma->base + DMA_SRCADDR, (uintptr_t) data);
     io_write32(dma->base + DMA_DSTADDR, NAND_BASE + NAND_DATA);
     io_write16(dma->base + DMA_LENGTH, nand->raw_page_size - 1);
     io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_INTENB | DMA_MODE_INTPEND |
              DMA_MODE_DSTNOINC | DMA_MODE_DSTIOSIZE32 | DMA_MODE_SRCIOSIZE32);
-    ksem_take(&dma_sem, KTICK_MAX);
-
+    if (xSemaphoreTake(dma_sem, pdMS_TO_TICKS(1000)) == pdFAIL) {
+        return false;
+    }
 #else
-
     for (int i = 0; i < nand->raw_page_size; i += 4) {
         io_write32(NAND_BASE + NAND_DATA, *(uint32_t *) (data + i));
     }
-
 #endif
 
     /* start program */
@@ -425,15 +402,16 @@ bool nand_read_page(uint32_t page, void *data)
             io_write8(NAND_BASE + NAND_CMD, 0xE0);
         }
 
-#if USE_DMA && USE_KERNEL
+#if USE_FREERTOS
         /* read sector data using DMA */
-        dwb();
         io_write32(dma->base + DMA_SRCADDR, NAND_BASE + NAND_DATA);
         io_write32(dma->base + DMA_DSTADDR, (uintptr_t) data + sector * NAND_SECTOR_SIZE);
         io_write16(dma->base + DMA_LENGTH, NAND_SECTOR_SIZE - 1);
         io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_INTENB | DMA_MODE_INTPEND |
                  DMA_MODE_DSTIOSIZE32 | DMA_MODE_SRCNOINC | DMA_MODE_SRCIOSIZE32);
-        ksem_take(&dma_sem, KTICK_MAX);
+        if (xSemaphoreTake(dma_sem, pdMS_TO_TICKS(1000)) == pdFAIL) {
+            return false;
+        }
         dcache_inv_range((uintptr_t) data + sector * NAND_SECTOR_SIZE, NAND_SECTOR_SIZE);
 #else
         /* read sector data using CPU */
@@ -441,9 +419,14 @@ bool nand_read_page(uint32_t page, void *data)
             *(uint32_t *) (data + sector * NAND_SECTOR_SIZE + i) = io_read32(NAND_BASE + NAND_DATA);
         }
 #endif
+
         /* wait for syndrome decoder to finish */
-        while (!((status = io_read32(MCUS_BASE + MCUS_NFECCSTATUS)) & MCUS_NFECCSTATUS_DECDONE))
-            ;
+        uint32_t start = timer_get_us();
+        while (!((status = io_read32(MCUS_BASE + MCUS_NFECCSTATUS)) & MCUS_NFECCSTATUS_DECDONE)) {
+            if (timer_get_us() - start > 1) { /* 51 BCLK cycles, or 531.25 ns */
+                break;
+            }
+        }
 
         /* correct any errors */
         if (status & MCUS_NFECCSTATUS_DECERR) {
@@ -473,9 +456,8 @@ bool nand_write_page(uint32_t page, const void *data)
         return false;
     }
 
-#if USE_DMA && USE_KERNEL
+#if USE_FREERTOS
     dcache_clean_range((uintptr_t) data, nand->info->page_size);
-    dwb();
 #endif
 
     if (nand->info->col_cycles == 1) {
@@ -492,16 +474,17 @@ bool nand_write_page(uint32_t page, const void *data)
             send_address(-1, sector * NAND_SECTOR_SIZE);
         }
 
-#if USE_DMA && USE_KERNEL
+#if USE_FREERTOS
         /* write data using DMA */
         dcache_clean_range((uintptr_t) data + sector * NAND_SECTOR_SIZE, NAND_SECTOR_SIZE);
-        dwb();
         io_write32(dma->base + DMA_SRCADDR, (uintptr_t) data + sector * NAND_SECTOR_SIZE);
         io_write32(dma->base + DMA_DSTADDR, NAND_BASE + NAND_DATA);
         io_write16(dma->base + DMA_LENGTH, NAND_SECTOR_SIZE - 1);
         io_write32(dma->base + DMA_MODE, DMA_MODE_RUN | DMA_MODE_INTENB | DMA_MODE_INTPEND |
                  DMA_MODE_DSTNOINC | DMA_MODE_DSTIOSIZE32 | DMA_MODE_SRCIOSIZE32);
-        ksem_take(&dma_sem, KTICK_MAX);
+        if (xSemaphoreTake(dma_sem, pdMS_TO_TICKS(1000)) == pdFAIL) {
+            return false;
+        }
 #else
         /* write data using CPU */
         for (int i = 0; i < NAND_SECTOR_SIZE; i += 4) {
@@ -510,8 +493,12 @@ bool nand_write_page(uint32_t page, const void *data)
 #endif
 
         /* wait for ECC encoder to finish and read ECC */
-        while (!(io_read32(MCUS_BASE + MCUS_NFECCSTATUS) & MCUS_NFECCSTATUS_ENCDONE))
-            ;
+        uint32_t start = timer_get_us();
+        while (!(io_read32(MCUS_BASE + MCUS_NFECCSTATUS) & MCUS_NFECCSTATUS_ENCDONE)) {
+            if (timer_get_us() - start > 1) {
+                break;
+            }
+        }
         uint64_t ecc = io_read64(MCUS_BASE + MCUS_NFECCL);
 
         if (nand->info->col_cycles == 1) {

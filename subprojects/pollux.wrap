@@ -1,0 +1,5 @@
+[wrap-file]
+directory = pollux
+
+[provide]
+pollux = pollux_dep

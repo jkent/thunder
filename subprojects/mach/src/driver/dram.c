@@ -8,7 +8,7 @@
 
 #include "arm.h"
 #include "driver/dram.h"
-#include "lib/io.h"
+#include "io.h"
 #include "mach/mcuy.h"
 
 
