@@ -16,7 +16,6 @@
 
 typedef enum udc_speed udc_speed_t;
 enum udc_speed {
-    UDC_SPEED_NONE,
     UDC_SPEED_FULL,
     UDC_SPEED_HIGH,
 };
@@ -64,21 +63,14 @@ struct udc_xfer {
 };
 
 /* udc operations */
-void udc_enable(udc_gadget_t *new_gadget);
-void udc_reset(void);
+void udc_enable(udc_gadget_t *gadget);
 void udc_task(TickType_t ticks);
 void udc_bind(udc_gadget_t *new_gadget);
-bool udc_get_vbus(void);
-uint16_t udc_get_status(void);
 void udc_set_self_powered(bool self_powered);
 void udc_set_remote_wakeup(bool remote_wakeup);
 
 /* ep operations */
-void udc_ep0_xfer(void *buf, size_t length);
-void udc_ep_stall(int ep, bool stall);
-void udc_ep_halt(int ep, bool halt);
-bool udc_ep_is_halted(int ep);
+int udc_ep_set_halt(int ep, bool state);
 int udc_ep_enable(const struct usb_ep_descriptor *desc);
 void udc_ep_disable(int ep);
-void udc_ep_enqueue(int ep, udc_xfer_t *xfer);
-void udc_ep_nuke(int ep, int status);
+void udc_ep_queue(int ep, udc_xfer_t *xfer);

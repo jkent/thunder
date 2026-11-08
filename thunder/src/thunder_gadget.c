@@ -66,7 +66,7 @@ static void out_complete(udc_gadget_t *gadget, udc_xfer_t *xfer)
     }
 
     if (xfer->status >= 0) {
-        udc_ep_enqueue(USB_BULK_EP_OUT, xfer);
+        udc_ep_queue(USB_BULK_EP_OUT, xfer);
     }
 }
 
@@ -114,7 +114,7 @@ static int set_config(udc_gadget_t *gadget, udc_speed_t speed, int value)
         out_xfer->length = SZ_4K + SZ_1M;
         out_xfer->buf = req_buffer;
         out_xfer->complete = out_complete;
-        udc_ep_enqueue(USB_BULK_EP_OUT, out_xfer);
+        udc_ep_queue(USB_BULK_EP_OUT, out_xfer);
 
         configuration = value;
     }
@@ -157,7 +157,7 @@ void thunder_send_rsp(int16_t status, const void *data, size_t data_len)
     in_xfer->buf = rsp;
     in_xfer->length = rsp_len;
     in_xfer->complete = in_complete;
-    udc_ep_enqueue(USB_BULK_EP_IN, in_xfer);
+    udc_ep_queue(USB_BULK_EP_IN, in_xfer);
 }
 
 void thunder_send_err(int16_t status, const char *msg)

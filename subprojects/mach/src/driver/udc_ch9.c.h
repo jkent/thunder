@@ -13,7 +13,7 @@ static void ep0_xfer(void *buf, size_t length)
     memset(&xfer, 0, sizeof(xfer));
     xfer.buf = buf;
     xfer.length = length;
-    udc_ep_enqueue(udc.ep[0].address, &xfer);
+    udc_ep_queue(udc.ep[0].address, &xfer);
 }
 
 /******************************************************************************/
@@ -87,7 +87,7 @@ static bool ch9_std_clear_feature(const struct usb_setup_packet *setup)
         if (setup->wValue == USB_SFS_ENDPOINT_HALT) {
             uint8_t ep = setup->wIndex & 0x8F;
             if (USB_EP_GET_IDX(ep) > 0) {
-                udc_ep_halt(ep, false);
+                udc_ep_set_halt(ep, false);
                 goto done;
             }
         }
@@ -150,7 +150,7 @@ static bool ch9_std_set_feature(const struct usb_setup_packet *setup)
         if (setup->wValue == USB_SFS_ENDPOINT_HALT) {
             uint8_t ep = setup->wIndex & 0x8F;
             if (USB_EP_GET_IDX(ep) > 0) {
-                udc_ep_halt(ep, true);
+                udc_ep_set_halt(ep, true);
                 goto done;
             }
         }
@@ -210,7 +210,7 @@ static bool ch9_std_get_descriptor(const struct usb_setup_packet *setup)
 
     case USB_DESC_STRING:
         index = setup->wValue & 0xff;
-        if (index > gadget->desc.str_desc_count) {
+        if (index > udc.gadget->desc.str_desc_count) {
             break;
         }
         desc = get_gadget_desc(str_desc_list[index]);
