@@ -23,7 +23,7 @@ from thunder.loader import CommunicationError
 
 
 class ThunderApp(Cmd):
-    def __init__(self) -> None:
+    def __init__(self):
         super().__init__(
             auto_suggest=True,
             allow_cli_args=False,
@@ -39,13 +39,9 @@ class ThunderApp(Cmd):
         threading.excepthook = lambda e: self.add_alert(msg=self.format_exception(e.exc_value))
 
         Cmd.DEFAULT_CATEGORY = ''
-        del Cmd.do_alias
         del Cmd.do_edit
         del Cmd.do_run_pyscript
         del Cmd.do_run_script
-        #del Cmd.do_macro
-        #del Cmd.do_shell
-        #del Cmd.do_shortcuts
 
         self.intro = (
             stylize("                                   \n"
