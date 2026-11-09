@@ -70,6 +70,7 @@ class ThunderApp(Cmd):
         self._thunder = Thunder()
 
         self._nand_lock = threading.Lock()
+        self._nand_abort = threading.Event()
 
     def get_bottom_toolbar(self) -> AnyFormattedText:
         if self._toolbar is None or self._toolbar.is_done() or time() > self._toolbar_last_switch + 2:
@@ -278,6 +279,8 @@ class ThunderApp(Cmd):
                             help='specify chip number')
         subparsers = parser.add_subparsers(title='subcommands', dest='subcommand', required=True)
 
+        abort_parser = subparsers.add_parser('abort', add_help=False, help='abort NAND operation')
+
         dump_parser = subparsers.add_parser('dump', add_help=False,
                                             help='dump NAND')
         dump_parser.add_argument('-f', '--file', type=Path,
@@ -323,6 +326,11 @@ class ThunderApp(Cmd):
         '''Commands that act on NAND.'''
         getattr(self, 'nand_' + args.subcommand)(args)
 
+    def nand_abort(self, args: argparse.Namespace):
+        if not self._nand_lock.locked():
+            raise RuntimeError('no NAND operation in progress')
+        self._nand_abort.set()
+
     def nand_dump(self, args: argparse.Namespace):
         if self._nand_lock.locked():
             raise RuntimeError('NAND is currently locked')
@@ -358,6 +366,9 @@ class ThunderApp(Cmd):
                         remaining -= len(chunk)
                         bar.add(len(chunk))
                     for offset in range(address, address + remaining, page_size):
+                        if self._nand_abort.is_set():
+                            self._nand_abort.clear()
+                            break
                         data = self._thunder.nand_read_page((address + offset) // page_size, args.chip_num, args.raw)
                         chunk = data[0:remaining]
                         f.write(chunk)
@@ -426,6 +437,9 @@ class ThunderApp(Cmd):
                         remaining -= chunk
                         bar.add(chunk)
                     for offset in range(address, address + remaining, page_size):
+                        if self._nand_abort.is_set():
+                            self._nand_abort.clear()
+                            break
                         chunk = min(remaining, page_size)
                         data = f.read(chunk) + b'\xFF' * (page_size - chunk)
                         self._thunder.nand_write_page(address // page_size, data, args.chip_num, args.raw)
