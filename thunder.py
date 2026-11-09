@@ -529,17 +529,6 @@ class ThunderApp(Cmd):
                             help='serial baudrate')
         return parser
 
-    def do_stress(self, args):
-        from random import randbytes
-        while True:
-            try:
-                data_out = randbytes(1<<20)
-                data_in = self._thunder.loopback(data_out)
-                assert data_out == data_in
-            except AssertionError:
-                print(len(data_out), len(data_in))
-            print('.', end='', flush=True)
-
     @with_argparser(terminal_parser)
     def do_terminal(self, args: argparse.Namespace):
         '''Starts an interactive terminal session.'''
