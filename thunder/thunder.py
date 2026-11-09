@@ -35,7 +35,7 @@ class Status(IntEnum):
     OK                  = auto()
 
 req_hdr = Struct('<HHI')
-rsp_hdr = Struct('<HhI')
+rsp_hdr = Struct('<hHI')
 
 class ThunderError(RuntimeError):
     def __init__(self, status, message):
@@ -75,33 +75,42 @@ class Thunder:
             self._connect()
         self._handle.resetDevice()
 
-    def send_req(self, req_id, req=b'', no_rsp=False) -> bytearray | bytes:
+    def send_req(self, req_id, req=b'', req_data=b'', no_rsp=False) -> bytearray | bytes:
         if self._handle is None:
             self._connect()
 
         try:
             with self._lock:
-                data_out = req_hdr.pack(req_hdr.size, req_id, len(req)) + req
-                self._handle.bulkWrite(USB_BULK_EP_OUT, data_out)
-                data_in = self._handle.bulkRead(USB_BULK_EP_IN, (1<<20) + (4<<10))
+                raw_req = req_hdr.pack(req_id, len(req), len(req_data)) + req
+                try:
+                    self._handle.bulkWrite(USB_BULK_EP_OUT, raw_req)
+                    if req_data:
+                        self._handle.bulkWrite(USB_BULK_EP_OUT, req_data)
+                except usb1.USBErrorPipe:
+                    pass
                 if no_rsp:
-                    return b''
-                hdr_len, status, rsp_len = rsp_hdr.unpack_from(data_in)
-                rsp = data_in[hdr_len:hdr_len + rsp_len]
+                    return b'', b''
+                raw_rsp = self._handle.bulkRead(USB_BULK_EP_IN, 512)
+                status, rsp_len, data_len = rsp_hdr.unpack_from(raw_rsp)
+                rsp = raw_rsp[rsp_hdr.size:]
                 if status != Status.OK:
+                    self._handle.resetDevice()
                     raise ThunderError(status, rsp)
-                return rsp
+                rsp_data = b'' if data_len == 0 else self._handle.bulkRead(USB_BULK_EP_IN, data_len)
+                rsp_data = rsp_data[:data_len]
+                return rsp, rsp_data
         except usb1.USBErrorNoDevice:
             if self._handle:
                 self._handle.close()
                 self._handle = None
-            return self.send_req(req_id, req, no_rsp)
+            return self.send_req(req_id, req, req_data, no_rsp)
 
-    def loopback(self, data: bytearray | bytes=b''):
-        return self.send_req(Req.LOOPBACK, data)
+    def loopback(self, data: bytearray | bytes):
+        rsp, rsp_data = self.send_req(Req.LOOPBACK, req_data=data)
+        return rsp_data
 
     def mem_info(self):
-        rsp = self.send_req(Req.MEM_INFO)
+        rsp, rsp_data = self.send_req(Req.MEM_INFO)
         MemInfo = namedtuple('MemInfo', [
             'base', 'size', 'working_base', 'working_size'
         ])
@@ -109,11 +118,12 @@ class Thunder:
 
     def mem_read(self, address: int, length: int):
         req = Struct('<II').pack(address, length)
-        return self.send_req(Req.MEM_READ, req)
+        rsp, rsp_data = self.send_req(Req.MEM_READ, req)
+        return rsp_data
 
     def mem_write(self, address: int, data: bytearray | bytes):
-        req = Struct('<I').pack(address) + data
-        self.send_req(Req.MEM_WRITE, req)
+        req = Struct('<II').pack(address, len(data))
+        self.send_req(Req.MEM_WRITE, req, data)
 
     def mem_fill(self, address: int, length: int, value: int=0x00):
         req = Struct('<IIB').pack(address, length, value)
@@ -129,9 +139,9 @@ class Thunder:
     def power_off(self):
         self.send_req(Req.POWER_OFF)
 
-    def nand_info(self, chip_num=0):
+    def nand_info(self, chip_num=0): # TODO: fix this to use data
         req = Struct('<B').pack(chip_num)
-        rsp = self.send_req(Req.NAND_INFO, req)
+        rsp, rsp_data = self.send_req(Req.NAND_INFO, req)
         NandInfo = namedtuple('NandInfo', [
             'chip_id', 'size', 'raw_size', 'block_size', 'raw_block_size',
             'page_size', 'raw_page_size', 'spare_size', 'bad_blocks'
@@ -146,7 +156,7 @@ class Thunder:
 
     def nand_scan(self, chip_num=0):
         req = Struct('<B').pack(chip_num)
-        rsp = self.send_req(Req.NAND_SCAN, req)
+        rsp, rsp_data = self.send_req(Req.NAND_SCAN, req)
         return Struct('<?').unpack(rsp)[0]
 
     def nand_mark_good(self, block_num, chip_num=0):
@@ -159,8 +169,9 @@ class Thunder:
 
     def nand_read_page(self, page, chip_num=0, raw=False):
         req = Struct('<IB?').pack(page, chip_num, raw)
-        return self.send_req(Req.NAND_READ_PAGE, req)
+        rsp, rsp_data = self.send_req(Req.NAND_READ_PAGE, req)
+        return rsp_data
 
     def nand_write_page(self, page, data, chip_num=0, raw=False):
-        req = Struct('<IB?2x').pack(page, chip_num, raw) + data
+        req = Struct('<IB?').pack(page, chip_num, raw) + data
         self.send_req(Req.NAND_WRITE_PAGE, req)

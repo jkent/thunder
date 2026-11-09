@@ -13,7 +13,7 @@ static void ep0_xfer(void *buf, size_t length)
     memset(&xfer, 0, sizeof(xfer));
     xfer.buf = buf;
     xfer.length = length;
-    udc_ep_queue(udc.ep[0].address, &xfer);
+    udc_ep_queue(udc.ep[0].ep, &xfer);
 }
 
 /******************************************************************************/
@@ -44,7 +44,7 @@ static bool ch9_std_get_status(const struct usb_setup_packet *setup)
         goto done;
 
     case USB_REQTYPE_RECIPIENT_INTERFACE:
-        if (udc.configuration == 0 || setup->wIndex != 0) {
+        if (udc.config == 0 || setup->wIndex != 0) {
             break;
         }
         status = 0;
@@ -52,7 +52,7 @@ static bool ch9_std_get_status(const struct usb_setup_packet *setup)
 
     case USB_REQTYPE_RECIPIENT_ENDPOINT:
         ep = setup->wIndex & 0x8F;
-        if (udc.configuration == 0 || USB_EP_GET_IDX(ep) == 0 || ep >= 16) {
+        if (udc.config == 0 || USB_EP_GET_IDX(ep) == 0 || ep >= 16) {
             break;
         }
         status = udc.ep[USB_EP_GET_IDX(ep)].halted;
@@ -258,7 +258,7 @@ static bool ch9_std_get_configuration(const struct usb_setup_packet *setup)
         return false;
     }
 
-    ep0_xfer(&udc.configuration, 1);
+    ep0_xfer(&udc.config, 1);
     return true;
 }
 
@@ -280,12 +280,12 @@ static bool ch9_std_set_configuration(const struct usb_setup_packet *setup)
 
     int res = call_gadget_event(set_config, udc.speed, configuration);
     if (res >= 0) {
-        udc.configuration = res;
+        udc.config = res;
         return true;
     }
 
     if (res == -ENOSYS && configuration <= 1) {
-        udc.configuration = configuration;
+        udc.config = configuration;
         return true;
     }
 
@@ -322,7 +322,7 @@ static bool ch9_std_set_interface(const struct usb_setup_packet *setup)
         return false;
     }
 
-    if (udc.configuration == 0 || setup->wIndex != 0 || setup->wValue != 0) {
+    if (udc.config == 0 || setup->wIndex != 0 || setup->wValue != 0) {
         return false;
     }
 

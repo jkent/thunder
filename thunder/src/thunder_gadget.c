@@ -18,55 +18,83 @@
 
 
 struct req_hdr {
-    uint16_t header_len;
     uint16_t index;
-    size_t payload_len;
-    alignas(4) char payload[];
+    uint16_t req_len;
+    size_t data_len;
+    alignas(4) char req[];
 };
 
 struct rsp_hdr {
-    uint16_t header_len;
     int16_t status;
-    size_t payload_len;
-    alignas(4) char payload[];
+    uint16_t rsp_len;
+    size_t data_len;
+    alignas(4) char rsp[];
 };
 
 static int configuration;
-static void *req_buffer;
+static void *req_buf, *rsp_buf, *req_data;
+static udc_xfer_t req_xfer;
+static udc_xfer_t rsp_xfer, rsp_data_xfer;
 
-static void in_complete(udc_gadget_t *gadget, udc_xfer_t *xfer)
+static void req_complete(udc_gadget_t *gadget, udc_xfer_t *xfer);
+
+static void req_data_complete(udc_gadget_t *gadget, udc_xfer_t *xfer)
 {
     (void) gadget;
 
-    if (xfer->buf) {
-        free(xfer->buf);
-        xfer->buf = NULL;
-    }
-    free(xfer);
-}
-
-static void handle_req(void *buf, size_t len)
-{
-    struct req_hdr *req = buf;
-
-    if (len < sizeof(*req) || req->header_len != sizeof(*req) || len < req->header_len + req->payload_len) {
-        thunder_send_err(THUNDER_STATUS_ERROR_MALFORMED, "malformed request");
-        return;
-    }
-
-    thunder_req_handler(req->index, req->payload, req->payload_len);
-}
-
-static void out_complete(udc_gadget_t *gadget, udc_xfer_t *xfer)
-{
-    (void) gadget;
-
-    if (xfer->status == 0) {
-        handle_req(xfer->buf, xfer->actual);
-    }
+    struct req_hdr *req = xfer->user;
 
     if (xfer->status >= 0) {
-        udc_ep_queue(USB_BULK_EP_OUT, xfer);
+        if (xfer->actual >= req->data_len) {
+            thunder_req_handler(req->index, req->req, req->req_len, xfer->buf, req->data_len);
+        }
+
+        req_xfer.length = 512;
+        req_xfer.buf = req_buf;
+        req_xfer.complete = req_complete;
+        udc_ep_queue(USB_BULK_EP_OUT, &req_xfer);
+    }
+}
+
+static void req_complete(udc_gadget_t *gadget, udc_xfer_t *xfer)
+{
+    (void) gadget;
+
+    struct req_hdr *req = xfer->buf;
+    bool error = false;
+
+    if (xfer->status >= 0) {
+        req_data = NULL;
+        if (xfer->actual < sizeof(*req) || xfer->actual - sizeof(*req) != req->req_len) {
+            thunder_send_err(THUNDER_STATUS_ERROR_MALFORMED, "malformed request");
+            error = true;
+        }
+
+        if (!error) {
+            error = thunder_req_setup(req->index, req->req, req->req_len, &req_data, req->data_len);
+        }
+
+        if (!error) {
+            if (req->data_len > 0) {
+                req_xfer.buf = req_data;
+                req_xfer.length = req->data_len;
+                req_xfer.complete = req_data_complete;
+                req_xfer.user = req;
+                req_xfer.zero = true;
+                udc_ep_queue(USB_BULK_EP_OUT, &req_xfer);
+            } else {
+                thunder_req_handler(req->index, req->req, req->req_len, NULL, 0);
+                req_xfer.length = 512;
+                req_xfer.buf = req_buf;
+                req_xfer.complete = req_complete;
+                req_xfer.zero = true;
+                udc_ep_queue(USB_BULK_EP_OUT, &req_xfer);
+            }
+        }
+
+        if (error) {
+            udc_ep_set_halt(USB_BULK_EP_OUT, true);
+        }
     }
 }
 
@@ -77,8 +105,10 @@ static int reset(udc_gadget_t *gadget)
     if (configuration == 1) {
         udc_ep_disable(USB_BULK_EP_OUT);
         udc_ep_disable(USB_BULK_EP_IN);
-        free(req_buffer);
-        req_buffer = NULL;
+        free(req_buf);
+        req_buf = NULL;
+        free(rsp_buf);
+        rsp_buf = NULL;
         configuration = 0;
     }
 
@@ -101,20 +131,22 @@ static int set_config(udc_gadget_t *gadget, udc_speed_t speed, int value)
         udc_ep_enable(&desc->if0_ep[0]);
         udc_ep_enable(&desc->if0_ep[1]);
 
-        req_buffer = malloc(SZ_4K + SZ_1M);
-        if (req_buffer == NULL) {
+        req_buf = malloc(512);
+        if (req_buf == NULL) {
             return 0;
         }
 
-        /* start an OUT transfer */
-        udc_xfer_t *out_xfer = malloc(sizeof(udc_xfer_t));
-        if (out_xfer == NULL) {
+        rsp_buf = malloc(512);
+        if (rsp_buf == NULL) {
             return 0;
         }
-        out_xfer->length = SZ_4K + SZ_1M;
-        out_xfer->buf = req_buffer;
-        out_xfer->complete = out_complete;
-        udc_ep_queue(USB_BULK_EP_OUT, out_xfer);
+
+        /* start a req OUT transfer */
+        req_xfer.length = 512;
+        req_xfer.buf = req_buf;
+        req_xfer.complete = req_complete;
+        req_xfer.zero = true;
+        udc_ep_queue(USB_BULK_EP_OUT, &req_xfer);
 
         configuration = value;
     }
@@ -137,30 +169,32 @@ udc_gadget_t thunder_gadget = {
     .desc.str_desc_count = COUNTOF(str_desc_list),
 };
 
-void thunder_send_rsp(int16_t status, const void *data, size_t data_len)
+void thunder_send_rsp(int16_t status, const void *buf, size_t buf_len, const void *data_buf, size_t data_len)
 {
-    size_t rsp_len = sizeof(struct rsp_hdr) + ((data_len + 1) & ~1);
-    struct rsp_hdr *rsp = malloc(rsp_len);
-    if (rsp == NULL) {
+    struct rsp_hdr *rsp = rsp_buf;
+
+    if (sizeof(*rsp) + buf_len > 512) {
         return;
     }
     rsp->status = status;
-    rsp->header_len = sizeof(*rsp);
-    rsp->payload_len = data_len;
-    memcpy(rsp->payload, data, data_len);
-
-    udc_xfer_t *in_xfer = malloc(sizeof(udc_xfer_t) + data_len);
-    if (!in_xfer) {
-        free(rsp);
-        return;
+    rsp->rsp_len = buf_len;
+    rsp->data_len = data_len;
+    if (buf_len) {
+        memcpy(rsp->rsp, buf, buf_len);
     }
-    in_xfer->buf = rsp;
-    in_xfer->length = rsp_len;
-    in_xfer->complete = in_complete;
-    udc_ep_queue(USB_BULK_EP_IN, in_xfer);
+
+    rsp_xfer.buf = rsp;
+    rsp_xfer.length = (sizeof(*rsp) + buf_len + 1) & ~1;
+    udc_ep_queue(USB_BULK_EP_IN, &rsp_xfer);
+
+    if (data_len != 0) {
+        rsp_data_xfer.buf = (void *) data_buf;
+        rsp_data_xfer.length = (data_len + 1) & ~1;
+        udc_ep_queue(USB_BULK_EP_IN, &rsp_data_xfer);
+    }
 }
 
 void thunder_send_err(int16_t status, const char *msg)
 {
-    thunder_send_rsp(status, msg, strlen(msg));
+    thunder_send_rsp(status, msg, strlen(msg), NULL, 0);
 }

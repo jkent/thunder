@@ -55,7 +55,7 @@ struct udc_xfer {
     size_t length;
     size_t actual;
     void *user;
-    int address;
+    int ep;
     int status;
     udc_xfer_t *next;
     void (*complete)(udc_gadget_t *gadget, udc_xfer_t *xfer);
@@ -64,8 +64,8 @@ struct udc_xfer {
 
 /* udc operations */
 void udc_enable(udc_gadget_t *gadget);
+void udc_disable(void);
 void udc_task(TickType_t ticks);
-void udc_bind(udc_gadget_t *new_gadget);
 void udc_set_self_powered(bool self_powered);
 void udc_set_remote_wakeup(bool remote_wakeup);
 

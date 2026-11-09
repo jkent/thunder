@@ -8,19 +8,8 @@
 #include <stdalign.h>
 
 #include "lib/usb_ch9.h"
+#include "thunder.h"
 
-
-#define USB_VID 0x0403
-#define USB_PID 0x7BAD
-#define DEV_VER 0x0100
-
-#define USB_BULK_EP_OUT (1 | USB_EP_DIR_OUT)
-#define USB_BULK_EP_IN  (2 | USB_EP_DIR_IN)
-
-#define MANUFACTURER_STRING u"Jeff Kent <jeff@jkent.net>"
-#define PRODUCT_STRING u"LF1000 Device"
-#define SERIALNUM_STRING u"0123456789"
-#define INTERFACE_STRING u"Thunder Bootloader"
 
 struct usb_config_descriptor {
     struct usb_cfg_descriptor cfg;

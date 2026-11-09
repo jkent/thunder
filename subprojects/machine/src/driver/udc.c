@@ -85,25 +85,24 @@ struct event {
 };
 
 struct ep {
-    int address;
+    int ep;
     int size;
-    udc_xfer_t *queue;
+    udc_xfer_t *xfer;
     const struct usb_ep_descriptor *desc;
     bool halted;
 };
 
 struct udc {
-    QueueHandle_t event_queue;
+    QueueHandle_t queue;
     udc_gadget_t *gadget;
     alignas(2) struct usb_setup_packet setup;
     ep_t ep[EP_COUNT];
     udc_speed_t speed;
     uint16_t status;
     uint8_t address;
-    uint8_t configuration;
+    uint8_t config;
     ep0_state_t ep0_state;
     bool vbus;
-
 };
 
 static udc_t udc;
@@ -118,18 +117,18 @@ static void done(int ep_idx, int status)
 {
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
 
-    udc_xfer_t *xfer = udc.ep[ep_idx].queue;
+    udc_xfer_t *xfer = udc.ep[ep_idx].xfer;
     if (xfer == NULL) {
         return;
     }
 
     xfer->status = status;
-    udc.ep[ep_idx].queue = xfer->next;
+    udc.ep[ep_idx].xfer = xfer->next;
     event_t event = {
         .type = EVENT_DONE,
     };
     event.done.xfer = xfer;
-    xQueueSendFromISR(udc.event_queue, &event, &xHigherPriorityTaskWoken);
+    xQueueSendFromISR(udc.queue, &event, &xHigherPriorityTaskWoken);
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
@@ -143,9 +142,9 @@ static void nuke(int ep, int status)
 
     IRQN_CRITICAL_BEGIN(IRQN_UDC);
 
-    while ((xfer = udc.ep[ep_idx].queue) != NULL) {
+    while ((xfer = udc.ep[ep_idx].xfer) != NULL) {
         xfer->status = status;
-        udc.ep[ep_idx].queue = xfer->next;
+        udc.ep[ep_idx].xfer = xfer->next;
         if (xfer->complete) {
             xfer->complete(udc.gadget, xfer);
         }
@@ -156,8 +155,6 @@ static void nuke(int ep, int status)
 
 static void set_ep_stall(int ep_idx, bool value)
 {
-    IRQN_CRITICAL_BEGIN(IRQN_UDC);
-
     if (value) {
         if (ep_idx == 0) {
             io_setbits16(UDC_BASE + UDC_EP0CR, UDC_EP0CR_ESS);
@@ -178,106 +175,127 @@ static void set_ep_stall(int ep_idx, bool value)
             io_write16(UDC_BASE + UDC_EIR, BIT(ep_idx));
         }
     }
-
-    IRQN_CRITICAL_END(IRQN_UDC);
 }
 
-static size_t fifo_bytes(int ep_idx)
+static size_t fifo_write(int ep_idx, const void *buf, size_t len)
 {
-    size_t len;
+    uintptr_t fifo = UDC_BR(ep_idx);
+    size_t bytes_written = 0;
+    bool fifo_empty;
+    uint16_t word;
 
-    IRQN_CRITICAL_BEGIN(IRQN_UDC);
     io_write16(UDC_BASE + UDC_IR, ep_idx);
-    len = sizeof(uint16_t) * io_read16(UDC_BASE + UDC_BRCR);
 
-    if (len > 0) {
-        if (ep_idx == 0) {
-            uint16_t ep0sr = io_read16(UDC_BASE + UDC_EP0SR);
-            if (ep0sr & UDC_EP0SR_LWO) {
-                len--;
-            }
-        } else {
-            uint16_t esr = io_read16(UDC_BASE + UDC_ESR);
-            if (esr & UDC_ESR_LWO) {
-                len--;
-            }
-        }
+    fifo_empty = !UDC_ESR_PSIF(io_read16(UDC_BASE + UDC_ESR));
+    if (ep_idx != 0 && !fifo_empty) {
+        return 0;
     }
-    IRQN_CRITICAL_END(IRQN_UDC);
-
-    return len;
-}
-
-static void fifo_read(int ep_idx, void *buf, size_t len)
-{
-    uintptr_t fifo = UDC_BASE + UDC_BR(ep_idx);
-
-    if (len == 0) {
-        return;
-    }
-
-    if ((uintptr_t)buf % 2 == 0) {
-        int i;
-        for (i = 0; i < len - 1; i += 2) {
-            *(uint16_t *)(buf + i) = io_read16(fifo);
-        }
-        if (len - i == 1) {
-            *(uint8_t *)(buf + i) = io_read16(fifo) & 0xff;
-        }
-    } else {
-        for (int i = 0; i < len; i += 2) {
-            uint16_t word = io_read16(fifo);
-            *(uint8_t *)(buf + i) = word & 0xff;
-            if (likely(len - i != 1)) {
-                *(uint8_t *)(buf + i + 1) = word >> 8;
-            }
-        }
-    }
-}
-
-static void fifo_write(int ep_idx, const void *buf, size_t len)
-{
-    uintptr_t fifo = UDC_BASE + UDC_BR(ep_idx);
-
-    IRQN_CRITICAL_BEGIN(IRQN_UDC);
-    io_write16(UDC_BASE + UDC_IR, ep_idx);
-    io_write16(UDC_BASE + UDC_BWCR, len);
-    IRQN_CRITICAL_END(IRQN_UDC);
-
-    if (len == 0) {
-        return;
-    }
-
-    if ((uintptr_t)buf % 2 == 0) {
-        int i;
-        for (i = 0; i < len - 1; i += 2) {
-            io_write16(fifo, *(uint16_t *)(buf + i));
-        }
-        if (len - i == 1) {
-            io_write16(fifo, *(uint8_t *)(buf + i) & 0xff);
-        }
-    } else {
-        for (int i = 0; i < len; i += 2) {
-            uint16_t word = *(uint8_t *)(buf + i);
-            if (likely(len - i != 1)) {
-                word |= *(uint8_t *)(buf + i + 1) << 8;
-            }
-            io_write16(fifo, word);
-        }
-    }
-}
-
-static bool ep_in(int ep_idx)
-{
-    udc_xfer_t *xfer = udc.ep[ep_idx].queue;
-    size_t len = xfer->length - xfer->actual;
-    void *buf = xfer->buf + xfer->actual;
 
     if (len > udc.ep[ep_idx].size) {
         len = udc.ep[ep_idx].size;
     }
 
-    fifo_write(ep_idx, buf, len);
+    io_write16(UDC_BASE + UDC_BWCR, len);
+    if (len == 0) {
+        return 0;
+    }
+
+    if (unlikely((uintptr_t) buf & 1)) {
+        while (len > 1) {
+            word = *(uint8_t *) buf++;
+            word |= *(uint8_t *) buf++;
+            io_write16(UDC_BASE + fifo, word);
+            bytes_written += 2;
+            len -= 2;
+        }
+    } else {
+        while (len > 1) {
+            io_write16(UDC_BASE + fifo, *(uint16_t *) buf);
+            buf += 2;
+            bytes_written += 2;
+            len -= 2;
+        }
+    }
+
+    if (len) {
+        word = *(uint16_t *) buf;
+        io_write16(UDC_BASE + fifo, word);
+        bytes_written++;
+    }
+
+    return bytes_written;
+}
+
+static size_t fifo_read(int ep_idx, void *buf, size_t len)
+{
+    uintptr_t fifo = UDC_BR(ep_idx);
+    size_t bytes_read = 0;
+    size_t fifo_count;
+    bool fifo_empty, flush = false;
+    uint16_t word;
+
+    io_write16(UDC_BASE + UDC_IR, ep_idx);
+
+    fifo_empty = !UDC_ESR_PSIF(io_read16(UDC_BASE + UDC_ESR));
+    if (ep_idx != 0 && fifo_empty) {
+        return 0;
+    }
+
+    fifo_count = io_read16(UDC_BASE + UDC_BRCR) * sizeof(word);
+    if (fifo_count == 0) {
+        return 0;
+    }
+
+    if ((ep_idx == 0 && io_read16(UDC_BASE + UDC_EP0SR) & UDC_EP0SR_LWO) ||
+            (ep_idx != 0 && io_read16(UDC_BASE + UDC_ESR) & UDC_ESR_LWO)) {
+        fifo_count--;
+    }
+
+    if (len < fifo_count) {
+        fifo_count = len;
+        if (ep_idx != 0) {
+            flush = true;
+        }
+    }
+
+    if (unlikely((uintptr_t) buf & 1)) {
+        while (fifo_count > 1) {
+            word = io_read16(UDC_BASE + fifo);
+            *(uint8_t *) buf++ = word & 0xff;
+            *(uint8_t *) buf++ = word >> 8;
+            bytes_read += 2;
+            fifo_count -= 2;
+        }
+    } else {
+        while (fifo_count > 1) {
+            *(uint16_t *) buf = io_read16(UDC_BASE + fifo);
+            buf += 2;
+            bytes_read += 2;
+            fifo_count -= 2;
+        }
+    }
+
+    if (fifo_count) {
+        word = io_read16(UDC_BASE + fifo);
+        *(uint8_t *) buf = word;
+        bytes_read++;
+    }
+
+    if (flush) {
+        io_write16(UDC_BASE + UDC_ECR, UDC_ECR_FLUSH);
+    }
+
+    return bytes_read;
+}
+
+static bool write_xfer(udc_xfer_t *xfer)
+{
+    if (xfer == NULL) {
+        return false;
+    }
+    int ep_idx = USB_EP_GET_IDX(xfer->ep);
+    void *buf = xfer->buf + xfer->actual;
+    size_t len = fifo_write(ep_idx, buf, xfer->length - xfer->actual);
     xfer->actual += len;
     if (xfer->actual == xfer->length) {
         if (len >= udc.ep[ep_idx].size && xfer->zero) {
@@ -289,13 +307,14 @@ static bool ep_in(int ep_idx)
     return false;
 }
 
-static bool ep_out(int ep_idx)
+static bool read_xfer(udc_xfer_t *xfer)
 {
-    udc_xfer_t *xfer = udc.ep[ep_idx].queue;
-    size_t len = xfer->length - xfer->actual;
+    if (xfer == NULL) {
+        return false;
+    }
+    int ep_idx = USB_EP_GET_IDX(xfer->ep);
     void *buf = xfer->buf + xfer->actual;
-    len = MIN(len, fifo_bytes(ep_idx));
-    fifo_read(ep_idx, buf, len);
+    size_t len = fifo_read(ep_idx, buf, xfer->length - xfer->actual);
     xfer->actual += len;
     bool is_short = len < udc.ep[ep_idx].size;
     if (len == 0 && xfer->actual == 0) {
@@ -316,12 +335,12 @@ static bool recv_setup(void)
         .type = EVENT_SETUP,
     };
     fifo_read(0, &event.setup.packet, 8);
-    xQueueSendFromISR(udc.event_queue, &event, &xHigherPriorityTaskWoken);
+    xQueueSendFromISR(udc.queue, &event, &xHigherPriorityTaskWoken);
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
     if (usb_reqtype_is_to_device(&event.setup.packet)) {
-        udc.ep[0].address = USB_EP_DIR_OUT;
+        udc.ep[0].ep = USB_EP_DIR_OUT;
     } else {
-        udc.ep[0].address = USB_EP_DIR_IN;
+        udc.ep[0].ep = USB_EP_DIR_IN;
     }
     if (event.setup.packet.wLength > 0) {
         io_clrbits16(UDC_BASE + UDC_EIER, BIT(0));
@@ -348,6 +367,8 @@ static void ep0_irq_handler(void)
     uint16_t ep0sr = io_read16(UDC_BASE + UDC_EP0SR);
 
     while (ep0sr & (UDC_EP0SR_TST | UDC_EP0SR_RSR)) {
+        udc_xfer_t *xfer = udc.ep[0].xfer;
+
         while (unlikely(ep0sr & UDC_EP0SR_SHT)) {
             io_clrbits16(UDC_BASE + UDC_EP0CR, UDC_EP0CR_ESS);
             io_write16(UDC_BASE + UDC_EP0SR, UDC_EP0SR_SHT);
@@ -357,7 +378,7 @@ static void ep0_irq_handler(void)
             io_write16(UDC_BASE + UDC_EP0SR, UDC_EP0SR_TST);
             switch (udc.ep0_state) {
             case EP0_STATE_IN:
-                if (ep_in(0)) {
+                if (write_xfer(xfer)) {
                     udc.ep0_state = EP0_STATE_STATUS_IN;
                 }
                 break;
@@ -381,7 +402,7 @@ static void ep0_irq_handler(void)
                 break;
 
             case EP0_STATE_OUT:
-                if (ep_out(0)) {
+                if (read_xfer(xfer)) {
                     udc.ep0_state = EP0_STATE_STATUS_OUT;
                 }
                 io_write16(UDC_BASE + UDC_EP0SR, UDC_EP0SR_RSR);
@@ -402,16 +423,7 @@ static void ep0_irq_handler(void)
 static void ep_irq_handler(int ep)
 {
     int ep_idx = USB_EP_GET_IDX(ep);
-    if (ep_idx > EP_COUNT) {
-        return;
-    }
-
-    udc_xfer_t *xfer = udc.ep[ep_idx].queue;
-
-    if (ep_idx == 0) {
-        ep0_irq_handler();
-        return;
-    }
+    udc_xfer_t *xfer = udc.ep[ep_idx].xfer;
 
     io_write16(UDC_BASE + UDC_IR, ep_idx);
     uint16_t status = io_read16(UDC_BASE + UDC_ESR);
@@ -434,9 +446,7 @@ static void ep_irq_handler(int ep)
     /* Data IN */
     if (status & UDC_ESR_TPS) {
         io_write16(UDC_BASE + UDC_ESR, UDC_ESR_TPS);
-        if (xfer) {
-            ep_in(ep_idx);
-        }
+        write_xfer(xfer);
     }
 
     /* Data OUT */
@@ -446,10 +456,7 @@ static void ep_irq_handler(int ep)
             io_setbits16(UDC_BASE + UDC_ECR, UDC_ECR_FLUSH);
         }
 
-        if (xfer) {
-            ep_out(ep_idx);
-        }
-
+        read_xfer(xfer);
         io_write16(UDC_BASE + UDC_ESR, UDC_ESR_RPS);
     }
 
@@ -473,7 +480,7 @@ static void irq_handler(void *arg)
         event_t event = {
             .type = EVENT_RESET,
         };
-        xQueueSendFromISR(udc.event_queue, &event, &xHigherPriorityTaskWoken);
+        xQueueSendFromISR(udc.queue, &event, &xHigherPriorityTaskWoken);
         nuke(0, -ECONNRESET);
         io_write16(UDC_BASE + UDC_EP0SR, UDC_EP0SR_TST);
         udc.ep[0].size = 8;
@@ -510,7 +517,7 @@ static void irq_handler(void *arg)
                 .type = EVENT_VBUS,
                 .vbus.state = udc.vbus,
             };
-            xQueueSendFromISR(udc.event_queue, &event, &xHigherPriorityTaskWoken);
+            xQueueSendFromISR(udc.queue, &event, &xHigherPriorityTaskWoken);
         }
     }
 
@@ -519,7 +526,7 @@ static void irq_handler(void *arg)
             .type = EVENT_SUSPEND,
             .suspend.state = true,
         };
-        xQueueSendFromISR(udc.event_queue, &event, &xHigherPriorityTaskWoken);
+        xQueueSendFromISR(udc.queue, &event, &xHigherPriorityTaskWoken);
     }
 
     if (ssr & UDC_SSR_HFRES) {
@@ -527,7 +534,7 @@ static void irq_handler(void *arg)
             .type = EVENT_SUSPEND,
             .suspend.state = false,
         };
-        xQueueSendFromISR(udc.event_queue, &event, &xHigherPriorityTaskWoken);
+        xQueueSendFromISR(udc.queue, &event, &xHigherPriorityTaskWoken);
     }
 
     if (eir & BIT(0)) {
@@ -587,7 +594,7 @@ static void recv_event(const event_t *event)
 
 void udc_enable(udc_gadget_t *gadget)
 {
-    udc.event_queue = xQueueCreate(16, sizeof(event_t));
+    udc.queue = xQueueCreate(16, sizeof(event_t));
     udc.gadget = gadget;
 
     // enable clock
@@ -599,6 +606,7 @@ void udc_enable(udc_gadget_t *gadget)
     // turn off the PHY and VBUS sense
     io_clrbits16(UDC_BASE + UDC_USERTEST, UDC_USERTEST_VBUSENB);
     io_setbits16(UDC_BASE + UDC_PCR, UDC_PCR_PCE);
+    mdelay(25);
 
     // enable Device interrupts
     io_setbits16(UDC_BASE + UDC_SCR, UDC_SCR_HRESE      // reset int
@@ -627,7 +635,7 @@ void udc_disable(void)
     io_setbits16(UDC_BASE + UDC_PCR, UDC_PCR_PCE);
 
     // delete event queue and turn off interrupts
-    vQueueDelete(udc.event_queue);
+    vQueueDelete(udc.queue);
     irq_disable(IRQN_UDC);
     io_write16(UDC_BASE + UDC_EIER, 0);
     io_write16(UDC_BASE + UDC_EIR, 0xFFFF);
@@ -638,22 +646,12 @@ void udc_task(TickType_t ticks)
 {
     event_t event;
 
-    if (xQueueReceive(udc.event_queue, &event, ticks)) {
+    if (xQueueReceive(udc.queue, &event, ticks)) {
         recv_event(&event);
-        while (xQueueReceive(udc.event_queue, &event, 0)) {
+        while (xQueueReceive(udc.queue, &event, 0)) {
             recv_event(&event);
         }
     }
-}
-
-bool udc_get_vbus(void)
-{
-    return udc.vbus;
-}
-
-uint16_t udc_get_status(void)
-{
-    return udc.status;
 }
 
 void udc_set_self_powered(bool self_powered)
@@ -692,11 +690,11 @@ int udc_ep_set_halt(int ep, bool value)
     io_write16(UDC_BASE + UDC_IR, ep_idx);
     size_t len = io_read16(UDC_BASE + UDC_BRCR) * sizeof(uint16_t);
 
-    if (USB_EP_DIR_IS_IN(ep) && (udc.ep[ep_idx].queue != NULL || len > 0)) {
+    if (USB_EP_DIR_IS_IN(ep) && (udc.ep[ep_idx].xfer != NULL || len > 0)) {
         return -EAGAIN;
-    } else {
-        set_ep_stall(ep_idx, value);
     }
+
+    set_ep_stall(ep_idx, value);
 
     IRQN_CRITICAL_END(IRQN_UDC);
 
@@ -728,7 +726,7 @@ int udc_ep_enable(const struct usb_ep_descriptor *desc)
     io_write16(UDC_BASE + UDC_ECR, 0);
 
     /* set type, direction, address and reset fifo counters */
-    udc.ep[ep_idx].address = ep;
+    udc.ep[ep_idx].ep = ep;
     if (USB_EP_DIR_IS_IN(ep)) {
         io_setbits16(UDC_BASE + UDC_EDR, BIT(ep_idx));
     } else {
@@ -765,7 +763,7 @@ int udc_ep_enable(const struct usb_ep_descriptor *desc)
     /* clear endpoint interrupt */
     IRQN_CRITICAL_END(IRQN_UDC);
 
-    return desc->bEndpointAddress;
+    return ep;
 }
 
 void udc_ep_disable(int ep)
@@ -795,13 +793,13 @@ void udc_ep_queue(int ep, udc_xfer_t *xfer)
     }
 
     xfer->actual = 0;
-    xfer->address = ep;
+    xfer->ep = ep;
     xfer->status = -EINPROGRESS;
     xfer->next = NULL;
 
     IRQN_CRITICAL_BEGIN(IRQN_UDC);
 
-    udc_xfer_t **list = &udc.ep[ep_idx].queue;
+    udc_xfer_t **list = &udc.ep[ep_idx].xfer;
     bool launch = (*list == NULL);
     while (*list) {
         list = &((*list)->next);
@@ -811,18 +809,20 @@ void udc_ep_queue(int ep, udc_xfer_t *xfer)
     if (launch) {
         if (ep_idx == 0) {
             io_write16(UDC_BASE + UDC_EP0SR, UDC_EP0SR_RSR);
-            if (udc.ep0_state == EP0_STATE_IN && ep_in(0)) {
+            if (udc.ep0_state == EP0_STATE_IN && write_xfer(xfer)) {
                 udc.ep0_state = EP0_STATE_STATUS_IN;
             }
         } else {
             io_write16(UDC_BASE + UDC_IR, BIT(ep_idx));
             if (USB_EP_DIR_IS_IN(ep)) {
-                ep_in(ep_idx);
+                write_xfer(xfer);
+            } else {
+                read_xfer(xfer);
             }
         }
     }
 
-    IRQN_CRITICAL_END(IRQN_UDC);
-
     io_setbits16(UDC_BASE + UDC_EIER, BIT(ep_idx));
+
+    IRQN_CRITICAL_END(IRQN_UDC);
 }
