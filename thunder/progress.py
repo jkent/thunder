@@ -37,10 +37,10 @@ class Progress:
 
     def _format(self, percent, total, remaining):
         if self._text:
-            width = max(self._width - 20, 0) - len(self._text)
+            width = max(self._width - 20, 0) + 1 - len(self._text) - 1
         else:
             width = max(self._width - 20, 0) + 1
-        bar = '▒' * int(percent * width) + '░' * (width - int(percent * width))
+        bar = '▒' * int(percent * width) + '░' * (width - int(percent * width) - 1)
         total_str = f'{total // 60:02d}:{total % 60:02d}'
         remaining_str = f'{remaining // 60:02d}:{remaining % 60:02d}'
         if self._text:
@@ -50,7 +50,7 @@ class Progress:
             return f'[{bar}] {int(percent * 100):3d}% {remaining_str}/{total_str}'
 
     def _update(self):
-        percent = (self._value / self._max)
+        percent = self._value / self._max
         elapsed = time() - self._start
         total = int((elapsed / self._value) * self._max) if self._value else 0
         remaining = int((elapsed / self._value) * (self._max - self._value)) if self._value else 0
