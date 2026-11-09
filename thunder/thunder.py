@@ -173,5 +173,5 @@ class Thunder:
         return rsp_data
 
     def nand_write_page(self, page, data, chip_num=0, raw=False):
-        req = Struct('<IB?').pack(page, chip_num, raw) + data
-        self.send_req(Req.NAND_WRITE_PAGE, req)
+        req = Struct('<IB?').pack(page, chip_num, raw)
+        self.send_req(Req.NAND_WRITE_PAGE, req, data)

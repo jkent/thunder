@@ -423,7 +423,7 @@ bool nand_read_page(uint32_t page, void *data)
         /* wait for syndrome decoder to finish */
         uint32_t start = timer_get_us();
         while (!((status = io_read32(MCUS_BASE + MCUS_NFECCSTATUS)) & MCUS_NFECCSTATUS_DECDONE)) {
-            if (timer_get_us() - start > 1) { /* 51 BCLK cycles, or 531.25 ns */
+            if (timer_get_us() - start > 10) {
                 break;
             }
         }
@@ -495,7 +495,7 @@ bool nand_write_page(uint32_t page, const void *data)
         /* wait for ECC encoder to finish and read ECC */
         uint32_t start = timer_get_us();
         while (!(io_read32(MCUS_BASE + MCUS_NFECCSTATUS) & MCUS_NFECCSTATUS_ENCDONE)) {
-            if (timer_get_us() - start > 1) {
+            if (timer_get_us() - start > 10) {
                 break;
             }
         }

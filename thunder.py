@@ -31,7 +31,6 @@ class ThunderApp(Cmd):
             enable_bottom_toolbar=True,
             persistent_history_file='thunder.history',
             refresh_interval=0.25,
-            #shortcuts={'?': 'help'},
         )
 
         self.scripts_add_to_history = False
@@ -39,9 +38,11 @@ class ThunderApp(Cmd):
         threading.excepthook = lambda e: self.add_alert(msg=self.format_exception(e.exc_value))
 
         Cmd.DEFAULT_CATEGORY = ''
+        del Cmd.do_alias
         del Cmd.do_edit
         del Cmd.do_run_pyscript
         del Cmd.do_run_script
+        del Cmd.do_macro
 
         self.intro = (
             stylize("                                   \n"
@@ -53,12 +54,7 @@ class ThunderApp(Cmd):
             ) + "\n"
                 "Type \"help\" for a list of commands\n"
         )
-        self.prompt = (
-            stylize(
-                "Thunder> ",
-                style=Style(color=Color.BRIGHT_YELLOW, bgcolor=Color.DEFAULT)
-            )
-        )
+        self.prompt = stylize("Thunder> ", style=Color.BRIGHT_YELLOW)
 
         self._toolbar = None
         self._toolbar_last_switch = time()
@@ -190,7 +186,7 @@ class ThunderApp(Cmd):
                                  help='fill byte, defaults to 0x00')
 
         subparsers.add_parser('info', add_help=False,
-                                            help='show DRAM information')
+                              help='show DRAM information')
 
         load_parser = subparsers.add_parser('load', add_help=False,
                                             help='load DRAM')
@@ -295,13 +291,15 @@ class ThunderApp(Cmd):
 
         erase_parser = subparsers.add_parser('erase', add_help=False,
                                              help='erase NAND blocks')
-        erase_parser.add_argument('block', type=int, default=None,
+        erase_parser.add_argument('--yes-i-am-sure', action='store_true', default=False, dest='confirm',
+                                  help='confirm action')
+        erase_parser.add_argument('block', nargs='?', type=int, default=None,
                                   help='first block')
-        erase_parser.add_argument('count', nargs='?', type=int, default=1,
+        erase_parser.add_argument('count', nargs='?', type=int, default=None,
                                   help='number of blocks')
 
         subparsers.add_parser('info', add_help=False,
-                                            help='show NAND information')
+                              help='show NAND information')
 
         load_parser = subparsers.add_parser('load', add_help=False,
                                             help='load NAND')
@@ -313,7 +311,7 @@ class ThunderApp(Cmd):
                                  help='byte address')
 
         subparsers.add_parser('scan', add_help=False,
-                                            help='rescan NAND chips')
+                              help='rescan NAND chips')
 
         mark_good_parser = subparsers.add_parser('mark_good', add_help=False,
                                                  help='mark a bad block as good')
@@ -339,42 +337,37 @@ class ThunderApp(Cmd):
         with Statusbar('Fetching NAND info'):
             info = self._thunder.nand_info(args.chip_num)
 
-        if args.file is None:
-            f = BytesIO()
-            if args.raw:
-                length = args.length or info.raw_page_size
-            else:
-                length = args.length or info.page_size
-        else:
+        address = args.address or 0
+        if args.file:
+            length = args.length or (info.size - address)
             f = args.file.open('wb')
-            if args.raw:
-                length = args.length or info.raw_size
-            else:
-                length = args.length or info.size
-        page_size = info.raw_page_size if args.raw else info.page_size
+        else:
+            length = args.length or info.page_size
+            f = BytesIO()
+
+        if address + length > info.size:
+            self.perror('Attempt to read beyond end of NAND')
+            return
+        if address % info.page_size:
+            self.perror('Address is not aligned to page size')
+            return
+        if length % info.page_size:
+            self.perror('Length is not a multiple of page size')
+            return
+
+        first_page = address // info.page_size
+        last_page = (address + length) // info.page_size
 
         def task():
             with f, self._nand_lock:
-                address = args.address
-                remaining = length
                 with Statusbar(f'Dumping NAND to {args.file or 'console'}', length) as bar:
-                    offset = address % page_size
-                    if offset:
-                        data = self._thunder.nand_read_page(address // page_size, args.chip_num, args.raw)
-                        chunk = data[offset:min(remaining, page_size)]
-                        f.write(chunk)
-                        address += len(chunk)
-                        remaining -= len(chunk)
-                        bar.add(len(chunk))
-                    for offset in range(address, address + remaining, page_size):
+                    for page in range(first_page, last_page):
                         if self._nand_abort.is_set():
                             self._nand_abort.clear()
                             break
-                        data = self._thunder.nand_read_page((address + offset) // page_size, args.chip_num, args.raw)
-                        chunk = data[0:remaining]
+                        chunk = self._thunder.nand_read_page(page, args.chip_num, args.raw)
                         f.write(chunk)
-                        remaining -= len(chunk)
-                        bar.add(len(chunk))
+                        bar.add(info.page_size)
                 if isinstance(f, io.BytesIO):
                     f.seek(0)
                     self.ppaged(hexdump(f, args.address, f.getbuffer().nbytes))
@@ -389,11 +382,28 @@ class ThunderApp(Cmd):
         if self._nand_lock.locked():
             raise RuntimeError('NAND is currently locked')
 
-        #with Statusbar('Fetching NAND info'):
-        #    info = self._thunder.nand_info(args.chip_num)
+        with Statusbar('Fetching NAND info'):
+           info = self._thunder.nand_info(args.chip_num)
 
-        with Statusbar('Erasing NAND', args.count):
-            for block in range(args.block, args.block + args.count):
+        block = args.block or 0
+        if args.block is not None:
+            count = args.count or 1
+        else:
+            count = args.count or (info.size // info.block_size - block)
+
+        if block + count > info.size // info.block_size:
+            self.perror('Attempt erase beyond end of NAND')
+            return
+
+        if not args.confirm and count > 1:
+            self.perror(f'This will erase {count} blocks starting at block {block}.')
+            self.poutput(f'Please confirm first', style=Color.YELLOW)
+            return
+
+        with Statusbar('Erasing NAND', count):
+            for block in range(block, block + count):
+                if block in info.bad_blocks:
+                    self.pfeedback(f'Skipping bad block {block}')
                 self._thunder.nand_erase_block(block, args.chip_num)
 
     def nand_info(self, args: argparse.Namespace):
@@ -421,32 +431,30 @@ class ThunderApp(Cmd):
             info = self._thunder.nand_info(args.chip_num)
 
         f = args.file.open('rb')
+        address = args.address or 0
         length = os.fstat(f.fileno()).st_size
-        page_size = info.raw_page_size if args.raw else info.page_size
+        chunk_size = info.raw_page_size if args.raw else info.page_size
+
+        if address + length > info.size:
+            self.perror('Attempt to read beyond end of NAND')
+            return
+        if address % info.page_size:
+            self.perror('Address is not aligned to page size')
+            return
+
+        first_page = address // info.page_size
+        last_page = (address + length + info.page_size - 1) // info.page_size
 
         def task():
             with f, self._nand_lock:
-                address = args.address
-                remaining = length
                 with Statusbar(f'Loading NAND from {args.file}', length) as bar:
-                    offset = address % page_size
-                    if offset:
-                        chunk = min(remaining, page_size - offset)
-                        data = b'\xFF' * offset + f.read(chunk)
-                        self._thunder.nand_write_page(address // page_size, data, args.chip_num, args.raw)
-                        address += chunk
-                        remaining -= chunk
-                        bar.add(chunk)
-                    for _ in range(address, address + remaining, page_size):
+                    for page in range(first_page, last_page):
                         if self._nand_abort.is_set():
                             self._nand_abort.clear()
                             break
-                        chunk = min(remaining, page_size)
-                        data = f.read(chunk) + b'\xFF' * (page_size - chunk)
-                        self._thunder.nand_write_page(address // page_size, data, args.chip_num, args.raw)
-                        address += chunk
-                        remaining -= chunk
-                        bar.add(chunk)
+                        chunk = f.read(chunk_size).ljust(chunk_size, b'\xFF')
+                        self._thunder.nand_write_page(page, chunk, args.chip_num, args.raw)
+                        bar.add(info.page_size)
 
         threading.Thread(target=task, daemon=True).start()
 
@@ -486,7 +494,7 @@ class ThunderApp(Cmd):
         builder = Builder('thunder')
 
         if not builder.binary.exists or not args.no_build:
-            self.pfeedback('Building Thunder', style='yellow')
+            self.pfeedback('Building Thunder', style=Color.YELLOW)
             try:
                 os.environ['CLICOLOR_FORCE'] = '1'
                 builder.build(args.rebuild)
@@ -494,7 +502,7 @@ class ThunderApp(Cmd):
                 self.pexcept(e)
 
         try:
-            self.pfeedback('Reloading Thunder', style='yellow')
+            self.pfeedback('Reloading Thunder', style=Color.YELLOW)
             with builder.binary.open('rb') as f:
                 remaining = os.fstat(f.fileno()).st_size
                 offset = 0
@@ -506,7 +514,7 @@ class ThunderApp(Cmd):
         except Exception:
             self.perror('Error reloading Thunder')
 
-        self.pfeedback('Relaunching CLI', style='yellow')
+        self.pfeedback('Relaunching CLI', style=Color.YELLOW)
         atexit.register(lambda: os.execv(sys.executable, [sys.executable] + sys.argv))
         self._persist_history()
         return True
