@@ -247,6 +247,8 @@ static void req_nand_info(const void *req_buf, size_t req_len, const void *data_
         return;
     }
 
+    nand_chip_t *nand = &nand_chip[req->chip_num];
+
     struct rsp {
         uint64_t chip_id;
         uint64_t size;
@@ -256,30 +258,21 @@ static void req_nand_info(const void *req_buf, size_t req_len, const void *data_
         uint16_t page_size;
         uint16_t raw_page_size;
         uint16_t spare_size;
-        uint8_t bad_blocks[];
-    } __packed *rsp;
+    } __packed rsp = {0};
 
-    nand_chip_t *nand = &nand_chip[req->chip_num];
-    size_t num_blocks = 0;
+    rsp.chip_id = nand->chip_id;
     if (nand->info != NULL) {
-        num_blocks = nand->info->size / nand->info->block_size;
-    }
-    size_t rsp_len = sizeof(*rsp) + num_blocks / 8;
-    rsp = calloc(1, rsp_len);
-
-    rsp->chip_id = nand->chip_id;
-    if (nand->info != NULL) {
-        rsp->size = nand->info->size;
-        rsp->raw_size = nand->raw_size;
-        rsp->block_size = nand->info->block_size;
-        rsp->raw_block_size = nand->raw_block_size;
-        rsp->page_size = nand->info->page_size;
-        rsp->raw_page_size = nand->raw_page_size;
-        rsp->spare_size = nand->info->spare_size;
-        memcpy(rsp->bad_blocks, nand->bad_blocks, num_blocks / 8);
+        rsp.size = nand->info->size;
+        rsp.raw_size = nand->raw_size;
+        rsp.block_size = nand->info->block_size;
+        rsp.raw_block_size = nand->raw_block_size;
+        rsp.page_size = nand->info->page_size;
+        rsp.raw_page_size = nand->raw_page_size;
+        rsp.spare_size = nand->info->spare_size;
     }
 
-    thunder_send_rsp(THUNDER_STATUS_OK, rsp, rsp_len, NULL, 0);
+    thunder_send_rsp(THUNDER_STATUS_OK, &rsp, sizeof(rsp), nand->bad_blocks,
+            rsp.size / rsp.block_size / 8);
 }
 
 static void req_nand_scan(const void *req_buf, size_t req_len, const void *data_buf, size_t data_len)

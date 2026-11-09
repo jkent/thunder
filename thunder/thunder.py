@@ -12,19 +12,19 @@ USB_BULK_EP_OUT = 0x01
 USB_BULK_EP_IN  = 0x82
 
 class Req(IntEnum):
-    LOOPBACK        = 0
-    MEM_INFO        = auto()
-    MEM_READ        = auto()
-    MEM_WRITE       = auto()
-    MEM_FILL        = auto()
-    EXEC            = auto()
-    POWER_OFF       = auto()
-    NAND_INFO       = auto()
-    NAND_SCAN       = auto()
-    NAND_MARK_BLOCK_GOOD  = auto()
-    NAND_ERASE_BLOCK      = auto()
-    NAND_READ_PAGE       = auto()
-    NAND_WRITE_PAGE      = auto()
+    LOOPBACK                = 0
+    MEM_INFO                = auto()
+    MEM_READ                = auto()
+    MEM_WRITE               = auto()
+    MEM_FILL                = auto()
+    EXEC                    = auto()
+    POWER_OFF               = auto()
+    NAND_INFO               = auto()
+    NAND_SCAN               = auto()
+    NAND_MARK_BLOCK_GOOD    = auto()
+    NAND_ERASE_BLOCK        = auto()
+    NAND_READ_PAGE          = auto()
+    NAND_WRITE_PAGE         = auto()
 
 class Status(IntEnum):
     ERROR_OOM           = -5
@@ -139,20 +139,20 @@ class Thunder:
     def power_off(self):
         self.send_req(Req.POWER_OFF)
 
-    def nand_info(self, chip_num=0): # TODO: fix this to use data
+    def nand_info(self, chip_num=0):
         req = Struct('<B').pack(chip_num)
         rsp, rsp_data = self.send_req(Req.NAND_INFO, req)
         NandInfo = namedtuple('NandInfo', [
             'chip_id', 'size', 'raw_size', 'block_size', 'raw_block_size',
             'page_size', 'raw_page_size', 'spare_size', 'bad_blocks'
         ])
-        bad_block_bitmap = rsp[38:]
+        bad_block_bitmap = rsp_data
         bad_blocks = []
         for i, byte in enumerate(bad_block_bitmap):
             for bit in range(8):
                 if byte & (1 << bit):
                     bad_blocks.append(i * 8 + bit)
-        return NandInfo(*Struct('<QQQIIHHH').unpack(rsp[:38]) + (bad_blocks,))
+        return NandInfo(*Struct('<QQQIIHHH').unpack(rsp) + (bad_blocks,))
 
     def nand_scan(self, chip_num=0):
         req = Struct('<B').pack(chip_num)
