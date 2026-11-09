@@ -105,7 +105,7 @@ class ThunderApp(Cmd):
             if self._thunder.loopback(b'alive') == bytearray(b'alive'):
                 self.perror('Already bootstrapped!')
                 return
-        except RuntimeError as e:
+        except RuntimeError:
             pass
 
         port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
@@ -148,7 +148,7 @@ class ThunderApp(Cmd):
 
     @with_argparser(exec_parser)
     def do_exec(self, args: argparse.Namespace):
-        '''Runs the specified address on the target device.'''
+        """Runs the specified address on the target device."""
         address = args.address or 0
         cmdline = args.cmdline or None
 
@@ -189,7 +189,7 @@ class ThunderApp(Cmd):
                                  type=lambda n: int(n, 0), default=0x00,
                                  help='fill byte, defaults to 0x00')
 
-        info_parser = subparsers.add_parser('info', add_help=False,
+        subparsers.add_parser('info', add_help=False,
                                             help='show DRAM information')
 
         load_parser = subparsers.add_parser('load', add_help=False,
@@ -206,7 +206,7 @@ class ThunderApp(Cmd):
 
     @with_argparser(mem_parser)
     def do_mem(self, args: argparse.Namespace):
-        '''Commands that act on DRAM.'''
+        """Commands that act on DRAM."""
         getattr(self, 'mem_' + args.subcommand)(args)
 
     def mem_dump(self, args):
@@ -248,7 +248,7 @@ class ThunderApp(Cmd):
 
         threading.Thread(target=task, daemon=True).start()
 
-    def mem_info(self, args: argparse.Namespace):
+    def mem_info(self, _: argparse.Namespace):
         with Statusbar('Fetching DRAM info'):
             info = self._thunder.mem_info()
         print(f'          Base: 0x{info.base:08X}')
@@ -280,7 +280,7 @@ class ThunderApp(Cmd):
                             help='specify chip number')
         subparsers = parser.add_subparsers(title='subcommands', dest='subcommand', required=True)
 
-        abort_parser = subparsers.add_parser('abort', add_help=False, help='abort NAND operation')
+        subparsers.add_parser('abort', add_help=False, help='abort NAND operation')
 
         dump_parser = subparsers.add_parser('dump', add_help=False,
                                             help='dump NAND')
@@ -300,7 +300,7 @@ class ThunderApp(Cmd):
         erase_parser.add_argument('count', nargs='?', type=int, default=1,
                                   help='number of blocks')
 
-        info_parser = subparsers.add_parser('info', add_help=False,
+        subparsers.add_parser('info', add_help=False,
                                             help='show NAND information')
 
         load_parser = subparsers.add_parser('load', add_help=False,
@@ -312,7 +312,7 @@ class ThunderApp(Cmd):
         load_parser.add_argument('address', nargs='?', type=lambda s: int(s, 0), default=0,
                                  help='byte address')
 
-        scan_parser = subparsers.add_parser('scan', add_help=False,
+        subparsers.add_parser('scan', add_help=False,
                                             help='rescan NAND chips')
 
         mark_good_parser = subparsers.add_parser('mark_good', add_help=False,
@@ -324,10 +324,10 @@ class ThunderApp(Cmd):
 
     @with_argparser(nand_parser)
     def do_nand(self, args: argparse.Namespace):
-        '''Commands that act on NAND.'''
+        """Commands that act on NAND."""
         getattr(self, 'nand_' + args.subcommand)(args)
 
-    def nand_abort(self, args: argparse.Namespace):
+    def nand_abort(self, _: argparse.Namespace):
         if not self._nand_lock.locked():
             raise RuntimeError('no NAND operation in progress')
         self._nand_abort.set()
@@ -389,8 +389,8 @@ class ThunderApp(Cmd):
         if self._nand_lock.locked():
             raise RuntimeError('NAND is currently locked')
 
-        with Statusbar('Fetching NAND info'):
-            info = self._thunder.nand_info(args.chip_num)
+        #with Statusbar('Fetching NAND info'):
+        #    info = self._thunder.nand_info(args.chip_num)
 
         with Statusbar('Erasing NAND', args.count):
             for block in range(args.block, args.block + args.count):
@@ -437,7 +437,7 @@ class ThunderApp(Cmd):
                         address += chunk
                         remaining -= chunk
                         bar.add(chunk)
-                    for offset in range(address, address + remaining, page_size):
+                    for _ in range(address, address + remaining, page_size):
                         if self._nand_abort.is_set():
                             self._nand_abort.clear()
                             break
@@ -467,7 +467,7 @@ class ThunderApp(Cmd):
 
         self._thunder.nand_mark_good(args.block, args.chip_num)
 
-    def do_power_off(self, args):
+    def do_power_off(self, _):
         self._thunder.power_off()
 
     @staticmethod
@@ -482,7 +482,7 @@ class ThunderApp(Cmd):
 
     @with_argparser(reload_parser)
     def do_reload(self, args: argparse.Namespace):
-        '''Builds and relaunches Thunder and Thunder CLI.'''
+        """Builds and relaunches Thunder and Thunder CLI."""
         builder = Builder('thunder')
 
         if not builder.binary.exists or not args.no_build:
@@ -503,7 +503,7 @@ class ThunderApp(Cmd):
                     remaining -= len(chunk)
                     offset += len(chunk)
             self._thunder.exec(0)
-        except:
+        except Exception:
             self.perror('Error reloading Thunder')
 
         self.pfeedback('Relaunching CLI', style='yellow')
@@ -511,8 +511,8 @@ class ThunderApp(Cmd):
         self._persist_history()
         return True
 
-    def do_reset(self, args):
-        '''Performs a USB bus reset.'''
+    def do_reset(self, _):
+        """Performs a USB bus reset."""
         self._thunder.reset()
 
     @staticmethod
@@ -527,7 +527,7 @@ class ThunderApp(Cmd):
 
     @with_argparser(terminal_parser)
     def do_terminal(self, args: argparse.Namespace):
-        '''Starts an interactive terminal session.'''
+        """Starts an interactive terminal session."""
         port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
         baudrate = args.baudrate or 115200
         serial = Serial(port, baudrate)
