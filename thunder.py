@@ -10,7 +10,7 @@ import sys
 import threading
 from io import BytesIO
 from pathlib import Path
-from time import time
+from time import sleep, time
 
 from cmd2 import with_argparser, Cmd, Color, stylize, Cmd2ArgumentParser
 from prompt_toolkit.application import get_app
@@ -19,6 +19,7 @@ from rich.style import Style
 from serial import Serial
 
 from thunder import Loader, Builder, Statusbar, Terminal, Thunder, hexdump, format_size, scan_size
+from thunder.loader import CommunicationError
 
 
 class ThunderApp(Cmd):
@@ -52,7 +53,7 @@ class ThunderApp(Cmd):
                 "  | Welcome to the Thunder CLI! |  \n"
                 "  '-----------------------------'  \n"
                 "                                   ",
-                style=Style(color=Color.BRIGHT_YELLOW, bgcolor=Color.BLACK, bold=True),
+                style=Style(color=Color.BRIGHT_YELLOW, bold=True),
             ) + "\n"
                 "Type \"help\" for a list of commands\n"
         )
@@ -113,19 +114,23 @@ class ThunderApp(Cmd):
 
         port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
         serial = Serial(port)
-        loader = Loader(serial)
-        loader.bootstrap(not args.slow, not args.now)
-        if not args.slow:
-            loader.change_baudrate(1500000)
-        builder = Builder('thunder')
-        builder.build(args.rebuild)
-        self.pfeedback('Loading Thunder...', style='yellow')
-        with builder.binary.open('rb') as f:
-            loader.memory_load(f, 0)
-        loader.exec(0)
-        if args.terminal:
-            Terminal(serial).run()
-        serial.close()
+        loader = Loader(serial, not args.slow, not args.now)
+        try:
+            loader.bootstrap()
+            if not args.slow:
+                loader.change_baudrate(1500000, True)
+            builder = Builder('thunder')
+            builder.build(args.rebuild)
+            with builder.binary.open('rb') as f:
+                loader.memory_load(f, 0, text='Loading Thunder...')
+            loader.exec(0)
+        except CommunicationError:
+            self.perror('Communication error')
+        else:
+            if args.terminal:
+                Terminal(serial).run()
+        finally:
+            serial.close()
 
     @staticmethod
     def exec_parser() -> Cmd2ArgumentParser:

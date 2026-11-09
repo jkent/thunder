@@ -1,9 +1,11 @@
 # SPDX-FileCopyrightText: Copyright (C) 2026 Jeff Kent <jeff@jkent.net>
 # SPDX-License-Identifier: MIT
 
+from cmd2 import Color, stylize
 from io import BytesIO
 from itertools import batched
-from os import SEEK_CUR, SEEK_END
+from os import SEEK_END
+from rich.style import Style
 from sys import stderr
 from time import sleep
 from zlib import crc32
@@ -12,94 +14,98 @@ from .builder import Builder
 from .progress import Progress
 
 
-class PowerLossException(Exception):
+class CommunicationError(RuntimeError):
     pass
 
-class CommunicationError(Exception):
+class PowerLossError(RuntimeError):
     pass
 
 class Loader:
-    def __init__(self, sp):
-        self.builder = Builder('loader')
-        self.builder.build()
-        self.sp = sp
-        self.sp.timeout = 0.5
-        self._wait_power = False
-        self._use_crc32 = True
-
-    def bootstrap(self, fast=True, wait_power=False):
+    def __init__(self, serial, fast=True, wait_power=True):
+        self.serial = serial
+        self.serial.timeout = 0.25
+        self._fast = fast
         self._wait_power = wait_power
+
+    def bootstrap(self):
+        builder = Builder('loader')
+        builder.build()
+
         while True:
-            if self._wait_power and self.sp.cts:
-                print('Waiting for device to power on... ', file=stderr, end='', flush=True)
-                while self.sp.cts:
-                    sleep(0.1)
-                print('OK', file=stderr)
+            if self._wait_power and self.serial.cts:
+                text = stylize('Waiting for device to power on... ', Style(color=Color.YELLOW))
+                print(text, file=stderr, end='', flush=True)
+                while self.serial.cts:
+                    sleep(0.01)
+                text = stylize('OK', Style(color=Color.GREEN))
+                print(text, file=stderr)
                 sleep(0.5)
 
             try:
-                self.sp.baudrate = 19200
+                self.serial.baudrate = 19200
                 self._reset()
-                with open(self.builder.binary, 'rb') as f:
-                    self._write(f.read(1).ljust(1, b'\0'), True)
-                    response = self.sp.read()
+                with open(builder.binary, 'rb') as f:
+                    self._write(f.read(1), True)
+                    response = self.serial.read()
                     if response == b'':
-                        print('Trying tiny bootstrap... ', file=stderr, end='', flush=True)
-                        self._write(f.read(512).ljust(512, b'\0'), True)
-                        response = self.sp.read()
+                        text = stylize('Trying tiny bootstrap... ', Style(color=Color.YELLOW))
+                        print(text, file=stderr, end='', flush=True)
+                        self._write(f.read(511), True)
+                        self._write(f.read(1), True)
+                        response = self.serial.read()
                         if response == b'U':
-                            print('OK', file=stderr)
-                            f.seek(-1, SEEK_CUR)
-
-                            self.change_baudrate(1500000 if fast else 115200)
-                            print('Loading rest of bootstrap...', file=stderr)
-                            self.memory_load(f)
+                            text = stylize('OK', Style(color=Color.GREEN))
+                            print(text, file=stderr)
+                            f.seek(512)
+                            self.change_baudrate(1500000 if self._fast else 115200)
+                            self.memory_load(f, text='Loading rest of bootstrap...')
                         elif response == b'':
-                            print('Timeout, trying standard bootstrap...', file=stderr)
+                            text = stylize('Timeout', Style(color=Color.RED))
+                            print(text, file=stderr)
                             remaining = 15871
-                            with Progress(remaining) as bar:
+                            with Progress(remaining, text='Trying standard bootstrap...') as bar:
                                 while remaining > 0:
                                     sector = max(min(remaining, 0), 512)
                                     self._write(f.read(sector).ljust(sector, b'\0'))
-                                    remaining -= 512
-                                    bar.add(512)
+                                    remaining -= sector
+                                    bar.add(sector)
                             self._check_ok(False)
                 self.exec()
             except CommunicationError:
-                print('Communication error', file=stderr)
-                exit(1)
-            except PowerLossException:
-                print('Power lost...', file=stderr)
+                raise
+            except PowerLossError:
+                text = stylize('Power lost', Style(color=Color.RED))
+                print(text, file=stderr)
             else:
                 break
 
     def attach(self, baudrate=115200):
-        self.sp.baudrate = baudrate
+        self.serial.baudrate = baudrate
         self._check_ok(True)
 
     def _reset(self, timeout: float=0.5):
-        self.sp.rts = True
-        old_timeout = self.sp.timeout
-        self.sp.timeout = 0
-        self.sp.read(4096)
-        self.sp.timeout = old_timeout
-        self.sp.rts = False
+        self.serial.rts = True
+        old_timeout = self.serial.timeout
+        self.serial.timeout = 0
+        self.serial.read(4096)
+        self.serial.timeout = old_timeout
+        self.serial.rts = False
         sleep(timeout / 2)
 
     def _write(self, data, delay=False):
-        self.sp.flushInput()
-        self.sp.write(data)
-        self.sp.flush()
+        self.serial.flushInput()
+        self.serial.write(data)
+        self.serial.flush()
         if delay:
             sleep(0.1)
-        if self._wait_power and self.sp.cts:
-            raise PowerLossException
+        if self._wait_power and self.serial.cts:
+            raise PowerLossError
 
     def _check_ok(self, delay=True):
         if delay:
             sleep(0.1)
-        self.sp.write(b'\x00')
-        response = self.sp.read(1)
+        self.serial.write(b'\x00')
+        response = self.serial.read(1)
         if response not in [b'U', b'\xAA']:
             raise CommunicationError
 
@@ -107,14 +113,16 @@ class Loader:
         if baudrate not in [115200, 1500000]:
             raise ValueError('Unsupported baudrate')
         if not silent:
-            print(f'Switching to {baudrate} baud... ', file=stderr, end='', flush=True)
+            text = stylize(f'Switching to {baudrate} baud... ', Style(color=Color.YELLOW))
+            print(text, file=stderr, end='', flush=True)
         self._write(b'-' if baudrate == 115200 else b'+', True)
-        self.sp.baudrate = baudrate
+        self.serial.baudrate = baudrate
         self._check_ok()
         if not silent:
-            print('OK', file=stderr)
+            text = stylize('OK', Style(color=Color.GREEN))
+            print(text, file=stderr)
 
-    def memory_dump(self, length, address=None, file=None):
+    def memory_dump(self, length, address=None, file=None, text='Dumping memory...'):
         if file is None:
             file = BytesIO()
 
@@ -122,28 +130,27 @@ class Loader:
             self.address_set(address)
 
         if length > 0:
-            with Progress(length) as bar:
+            with Progress(length, text=text) as bar:
                 for _ in range(0, length, 64<<10):
                     chunk_length = min(length, 64<<10)
-                    self.sp.write(b'md' + (chunk_length - 1).to_bytes(2, 'little'))
+                    self.serial.write(b'md' + (chunk_length - 1).to_bytes(2, 'little'))
                     chunk = b''
                     for _ in range(0, chunk_length, 512):
                         sector_length = min(length, 512)
-                        sector = self.sp.read(sector_length)
+                        sector = self.serial.read(sector_length)
                         chunk += sector
                         length -= sector_length
                         bar.add(sector_length)
-                    if self._use_crc32:
-                        remote_crc32 = int.from_bytes(self.sp.read(4), 'little')
-                        if remote_crc32 != crc32(chunk):
-                            raise CommunicationError
+                    remote_crc32 = int.from_bytes(self.serial.read(4), 'little')
+                    if remote_crc32 != crc32(chunk):
+                        raise CommunicationError
                     file.write(chunk)
 
         if isinstance(file, BytesIO):
             return file.getvalue()
         return None
 
-    def memory_load(self, file, address=None):
+    def memory_load(self, file, address=None, text='Loading memory...'):
         if isinstance(file, (bytes, bytearray)):
             file = BytesIO(file)
 
@@ -156,33 +163,32 @@ class Loader:
         remaining = total_size - current_pos
 
         if remaining > 0:
-            with Progress(remaining) as bar:
+            with Progress(remaining, text=text) as bar:
                 while chunk := file.read(64<<10):
-                    self.sp.write(b'ml' + (len(chunk) - 1).to_bytes(2, 'little'))
+                    self.serial.write(b'ml' + (len(chunk) - 1).to_bytes(2, 'little'))
                     for sector in batched(chunk, 512):
-                        self.sp.write(sector)
+                        self.serial.write(sector)
                         bar.add(len(sector))
-                    if self._use_crc32:
-                        remote_crc32 = int.from_bytes(self.sp.read(4), 'little')
-                        if remote_crc32 != crc32(chunk):
-                            raise CommunicationError
+                    remote_crc32 = int.from_bytes(self.serial.read(4), 'little')
+                    if remote_crc32 != crc32(chunk):
+                        raise CommunicationError
 
     def memory_size(self):
-        self.sp.write(b'ms')
-        memory_size = int.from_bytes(self.sp.read(4), 'little')
+        self.serial.write(b'ms')
+        memory_size = int.from_bytes(self.serial.read(4), 'little')
         return memory_size
 
     def address_get(self, absolute=False):
-        self.sp.write(b'aG' if absolute else b'ag')
-        address = int.from_bytes(self.sp.read(4), 'little')
+        self.serial.write(b'aG' if absolute else b'ag')
+        address = int.from_bytes(self.serial.read(4), 'little')
         return address
 
     def address_set(self, address, absolute=False):
-        self.sp.write((b'aS' if absolute else b'as') + address.to_bytes(4, 'little'))
+        self.serial.write((b'aS' if absolute else b'as') + address.to_bytes(4, 'little'))
         self._check_ok()
 
     def exec(self, address=None):
         if address is not None:
             self.address_set(address)
         self.change_baudrate(115200, True)
-        self.sp.write(b'r')
+        self.serial.write(b'r')
