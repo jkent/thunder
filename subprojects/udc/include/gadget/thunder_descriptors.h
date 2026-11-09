@@ -7,7 +7,7 @@
 
 #include <stdalign.h>
 
-#include "lib/usb_ch9.h"
+#include "../udc/usb_ch9.h"
 #include "thunder.h"
 
 

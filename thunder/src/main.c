@@ -10,12 +10,11 @@
 #include "driver/spi.h"
 #include "driver/uart.h"
 #include "driver/uart_fifo.h"
-#include "driver/udc.h"
+#include "gadget/thunder.h"
+#include "udc/udc.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
-
-#include "thunder.h"
 
 
 extern void register_menu_task(void);

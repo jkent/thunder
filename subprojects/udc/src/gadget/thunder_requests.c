@@ -14,14 +14,13 @@
 #include "cache.h"
 #include "driver/power.h"
 #include "driver/nand.h"
+#include "gadget/thunder.h"
 #include "irq.h"
 #include "lib/atags.h"
 #include "macros.h"
 #include "mmu.h"
-#include "thunder.h"
 
-#include "entry.h"
-#include "thunder.h"
+#include "lib/boot.h"
 
 
 #define MACH_LF1000 0x7EC
@@ -63,22 +62,22 @@ static void req_loopback(const void *req_buf, size_t req_len, const void *data_b
 
 static bool mem_is_readable(uintptr_t address, size_t size)
 {
-    uintptr_t mem_base = entry_info.memory_base;
-    size_t mem_end = mem_base + entry_info.memory_size;
+    uintptr_t mem_base = boot_info.memory_base;
+    size_t mem_end = mem_base + boot_info.memory_size;
     return address >= mem_base && address + size <= mem_end;
 }
 
 static bool mem_is_writable(uintptr_t address, size_t size)
 {
-    uintptr_t mem_base = entry_info.memory_base;
-    size_t mem_end = mem_base + entry_info.memory_size - entry_info.working_size;
+    uintptr_t mem_base = boot_info.memory_base;
+    size_t mem_end = mem_base + boot_info.memory_size - boot_info.working_size;
     return address >= mem_base && address + size <= mem_end;
 }
 
 static bool mem_is_executable(uintptr_t address)
 {
-    uintptr_t mem_base = entry_info.memory_base;
-    size_t mem_end = mem_base + entry_info.memory_size - entry_info.working_size;
+    uintptr_t mem_base = boot_info.memory_base;
+    size_t mem_end = mem_base + boot_info.memory_size - boot_info.working_size;
     return address >= mem_base && address < mem_end;
 }
 
@@ -95,10 +94,10 @@ static void req_mem_info(const void *req_buf, size_t req_len, const void *data_b
         uintptr_t working_base;
         size_t working_size;
     } __packed rsp = {
-        .base = entry_info.memory_base,
-        .size = entry_info.memory_size,
-        .working_base = entry_info.working_base,
-        .working_size = entry_info.working_size,
+        .base = boot_info.memory_base,
+        .size = boot_info.memory_size,
+        .working_base = boot_info.working_base,
+        .working_size = boot_info.working_size,
     };
 
     thunder_send_rsp(THUNDER_STATUS_OK, &rsp, sizeof(rsp), NULL, 0);

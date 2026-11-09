@@ -37,7 +37,6 @@ if use_freertos
     dependencies += dependency('freertos')
     sources += files(
         'src'/'driver'/'uart_fifo.c',
-        'src'/'driver'/'udc.c',
     )
 endif
 dependencies += dependency('pollux')

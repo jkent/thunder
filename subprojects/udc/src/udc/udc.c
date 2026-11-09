@@ -13,11 +13,11 @@
 #include "arm.h"
 #include "cache.h"
 #include "driver/timer.h"
-#include "driver/udc.h"
 #include "io.h"
 #include "irq.h"
 #include "mach/udc.h"
 #include "macros.h"
+#include "udc/udc.h"
 
 #include "FreeRTOS.h"
 #include "queue.h"
@@ -107,7 +107,7 @@ struct udc {
 
 static udc_t udc;
 
-#include "udc_ch9.c.h"
+#include "udc_stdreq.h"
 
 
 /******************************************************************************/

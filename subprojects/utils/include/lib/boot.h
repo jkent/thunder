@@ -12,14 +12,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct entry_info entry_info_t;
-struct entry_info {
+typedef struct boot_info boot_info_t;
+struct boot_info {
     uintptr_t memory_base;
     size_t memory_size;
     uintptr_t working_base;
     uintptr_t working_size;
 };
 
-extern entry_info_t entry_info;
+extern boot_info_t boot_info;
 
 #endif

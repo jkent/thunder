@@ -11,7 +11,7 @@
 #include "FreeRTOS.h"
 #include "queue.h"
 
-#include "lib/usb_ch9.h"
+#include "usb_ch9.h"
 
 
 typedef enum udc_speed udc_speed_t;

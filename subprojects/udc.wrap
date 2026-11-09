@@ -1,0 +1,5 @@
+[wrap-file]
+directory = udc
+
+[provide]
+udc = udc_dep

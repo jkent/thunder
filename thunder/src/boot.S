@@ -5,7 +5,7 @@
 
 #include "arm.h"
 #include "asm.S"
-#include "entry.h"
+#include "lib/boot.h"
 #include "mach/mcuy.h"
 
     .syntax unified
@@ -93,14 +93,14 @@
 2:
     .endm
 
-DATA entry_info section=.bss align=4
+DATA boot_info section=.bss align=4
     .word   0   /* memory base */
     .word   0   /* memory size */
     .word   0   /* thunder base */
     .word   0   /* thunder size */
-END_DATA entry_info
+END_DATA boot_info
 
-    .macro detect_entry_info
+    .macro detect_boot_info
 1:      adr     r0, 1b
         and     r0, #1<<31
 
@@ -118,7 +118,7 @@ END_DATA entry_info
         add     r2, r0, r1
         sub     r2, r3
 
-        ldr     r12, =entry_info
+        ldr     r12, =boot_info
         str     r0, [r12, #0]
         str     r1, [r12, #4]
         str     r2, [r12, #8]
@@ -176,7 +176,7 @@ FUNC _entry
     bl      icache_enable
     apply_fixups
     clear_bss
-    detect_entry_info
+    detect_boot_info
     setup_stacks
     clear_faults
     call_constructors

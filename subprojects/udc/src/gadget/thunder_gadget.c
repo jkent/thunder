@@ -10,11 +10,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "driver/udc.h"
 #include "lib/debug.h"
-#include "lib/usb_ch9.h"
-#include "thunder.h"
-#include "thunder_descriptors.h"
+#include "gadget/thunder.h"
+#include "gadget/thunder_descriptors.h"
+#include "udc/udc.h"
+#include "udc/usb_ch9.h"
 
 
 struct req_hdr {
@@ -52,6 +52,7 @@ static void req_data_complete(udc_gadget_t *gadget, udc_xfer_t *xfer)
         req_xfer.length = 512;
         req_xfer.buf = req_buf;
         req_xfer.complete = req_complete;
+        req_xfer.zero = true;
         udc_ep_queue(USB_BULK_EP_OUT, &req_xfer);
     }
 }

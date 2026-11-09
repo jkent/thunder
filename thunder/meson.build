@@ -20,6 +20,7 @@ dependencies += dependency('freertos')
 dependencies += dependency('gfx')
 dependencies += dependency('machine')
 dependencies += dependency('picolibc')
+dependencies += dependency('udc')
 #dependencies += dependency('tinyusb')
 dependencies += dependency('utils')
 
@@ -31,12 +32,10 @@ linker_script = custom_target('linker_script',
 
 elf = executable(meson.project_name()+'.elf',
     sources : [
-        'src'/'entry.S',
+        'src'/'boot.S',
         'src'/'init.c',
         'src'/'main.c',
         'src'/'didj'/'buttons.c',
-        'src'/'thunder_gadget.c',
-        'src'/'thunder_requests.c',
         'src'/'menu_task.c',
     ],
     dependencies : dependencies,
