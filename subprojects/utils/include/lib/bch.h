@@ -5,7 +5,7 @@
 
 #pragma once
 
-
+#define BCH_CODE_SIZE 7
 #define BCH_NAND_XOR_VAL 0xFFF46D462A61E316ULL
 
 void bch_init(void);

@@ -16,7 +16,11 @@
 #include "driver/power.h"
 #include "gfx/dp.h"
 #include "gfx/fb.h"
+#if USE_HWECC
 #include "lib/bch.h"
+#else
+#include "lib/secded.h"
+#endif
 #include "macros.h"
 #include "mach/gpio.h"
 #include "mach/uart.h"
@@ -57,7 +61,11 @@ int main(char *argv[], int argc)
 
 void nand_boot(void)
 {
+#if USE_HWECC
     bch_init();
+#else
+    secded_init();
+#endif
     nand_init();
     nand_chip_t *nand = nand_acquire(0, 0);
 

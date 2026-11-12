@@ -3,201 +3,116 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "lib/secded.h"
 
 
-// Extracts data from a 64-bit SECDED codeword back into 56 bits of data
-uint64_t secded_extract_data(const uint64_t codeword) {
-    uint64_t data = 0;
-    int data_idx = 0;
+static uint8_t parity_table[256];
 
-    // Skip bit 0 (overall parity). Data bits sit at positions that are NOT powers of 2.
-    for (int i = 1; i < 64; i++) {
-        if ((i & (i - 1)) != 0) { // Not a power of 2
-            if ((codeword >> i) & 1) {
-                data |= ((uint64_t)1 << data_idx);
-            }
-            data_idx++;
-        }
+void secded_init(void)
+{
+    parity_table[0] = 0;
+    for (int i = 0; i < sizeof(parity_table); i++) {
+        parity_table[i] = parity_table[i >> 1] ^ (i & 1);
     }
-    return data;
 }
 
-// Encodes 56 bits of data into a 64-bit SECDED codeword
-uint64_t secded_encode(const uint64_t data) {
-    uint64_t codeword = 0;
-    int data_idx = 0;
+void secded_calculate(const void *buf, void *ecc)
+{
+    const uint8_t *data = buf;
+    uint8_t cp = 0, *pecc = ecc;    
+    uint8_t c_even = 0, c_odd = 0;
+    uint8_t r_even = 0, r_odd = 0;
 
-    // Step 1: Map 56 data bits into non-parity positions (not powers of 2)
-    for (int i = 1; i < 64; i++) {
-        if ((i & (i - 1)) != 0) { // Not a power of 2
-            if ((data >> data_idx) & 1) {
-                codeword |= ((uint64_t)1 << i);
-            }
-            data_idx++;
+    for (int i = 0; i < SECDED_BLOCK_SIZE; i++) {
+        cp ^= data[i];
+        if (parity_table[data[i]]) {
+            r_even ^= ~i;
+            r_odd ^= i;
         }
     }
+    
+    if (parity_table[cp & 0x55]) c_even |= 0x01;
+    if (parity_table[cp & 0xAA]) c_odd  |= 0x01;
+    if (parity_table[cp & 0x33]) c_even |= 0x02;
+    if (parity_table[cp & 0xCC]) c_odd  |= 0x02;
+    if (parity_table[cp & 0x0F]) c_even |= 0x04;
+    if (parity_table[cp & 0xF0]) c_odd  |= 0x04;
 
-    // Step 2: Compute Hamming parity bits (positions 1, 2, 4, 8, 16, 32)
-    for (int p = 0; p < 6; p++) {
-        int parity_pos = 1 << p;
-        int parity_bit = 0;
-        for (int i = 1; i < 64; i++) {
-            if (i & parity_pos) {
-                parity_bit ^= (int) (codeword >> i) & 1;
-            }
-        }
-        if (parity_bit) {
-            codeword |= ((uint64_t)1 << parity_pos);
-        }
-    }
+    pecc[0] = ~( ((r_even & 0x10) >> 4) |
+                 ((r_odd  & 0x10) >> 3) |
+                 ((r_even & 0x20) >> 3) |
+                 ((r_odd  & 0x20) >> 2) |
+                 ((r_even & 0x40) >> 2) |
+                 ((r_odd  & 0x40) >> 1) |
+                 ((r_even & 0x80) >> 1) |
+                 ((r_odd  & 0x80) >> 0) ); 
 
-    // Step 3: Compute global parity over bits 1-63 and store in bit 0
-    int global_parity = 0;
-    for (int i = 1; i < 64; i++) {
-        global_parity ^= (int) (codeword >> i) & 1;
-    }
-    if (global_parity) {
-        codeword |= (uint64_t)1;
-    }
+    pecc[1] = ~( ((r_even & 0x01) << 0) |
+                 ((r_odd  & 0x01) << 1) |
+                 ((r_even & 0x02) << 1) |
+                 ((r_odd  & 0x02) << 2) |
+                 ((r_even & 0x04) << 2) |
+                 ((r_odd  & 0x04) << 3) |
+                 ((r_even & 0x08) << 3) |
+                 ((r_odd  & 0x08) << 4) );
 
-    return codeword;
+    pecc[2] = ~( ((c_even & 0x01) << 2) |
+                 ((c_odd  & 0x01) << 3) |
+                 ((c_even & 0x02) << 3) |
+                 ((c_odd  & 0x02) << 4) |
+                 ((c_even & 0x04) << 4) |
+                 ((c_odd  & 0x04) << 5) );
 }
 
-// Decodes, checks, and fixes errors in a 64-bit SECDED codeword
-int secded_decode(uint64_t *codeword) {
-    int syndrome = 0;
-    int actual_global_parity = 0;
+int secded_correct(void *buf, const void *ecc_read, const void *ecc_calc)
+{
+    uint8_t *data = buf;
+    const uint8_t *ecc1 = ecc_read, *ecc2 = ecc_calc;
+    uint32_t syndrome = 0;
 
-    // Step 1: Compute syndrome (XOR sum of all positions where bit is 1)
-    for (int i = 1; i < 64; i++) {
-        if ((*codeword >> i) & 1) {
-            syndrome ^= i;
-        }
+    // calculate syndrome    
+    for (int i = 0; i < 3; i++) {
+        syndrome |= (ecc1[i] ^ ecc2[i]) << (i * 8);
     }
 
-    // Step 2: Compute the total parity of the entire 64-bit block
-    for (int i = 0; i < 64; i++) {
-        actual_global_parity ^= (int) (*codeword >> i) & 1;
-    }
-
-    // Step 3: SECDED Error Logic evaluation
-    if (syndrome == 0 && actual_global_parity == 0) {
-        // No errors detected
+    // no syndrome? no errors!
+    if (syndrome == 0) {
         return 0;
     }
-    else if (syndrome != 0 && actual_global_parity != 0) {
-        // Single bit error detected: Syndrome points directly to the corrupt bit
-        *codeword ^= ((uint64_t)1 << syndrome); // Flip it back
-        return 1;
+
+    // get the bit population
+    int population = __builtin_popcount(syndrome);
+
+    // single bit error?
+    if (population == 11) {
+        uint8_t byte_addr = 0;
+        uint8_t bit_addr = 0;
+
+        if (syndrome & 0x000200) byte_addr |= 0x01;
+        if (syndrome & 0x000800) byte_addr |= 0x02;
+        if (syndrome & 0x002000) byte_addr |= 0x04;
+        if (syndrome & 0x008000) byte_addr |= 0x08;
+        if (syndrome & 0x000002) byte_addr |= 0x10;
+        if (syndrome & 0x000008) byte_addr |= 0x20;
+        if (syndrome & 0x000020) byte_addr |= 0x40;
+        if (syndrome & 0x000080) byte_addr |= 0x80;
+        if (syndrome & 0x080000) bit_addr  |= 0x01;
+        if (syndrome & 0x200000) bit_addr  |= 0x02;
+        if (syndrome & 0x800000) bit_addr  |= 0x04;
+
+        // correct bit flip
+        data[byte_addr] ^= (1 << bit_addr);
+        return 1; 
     }
-    else if (syndrome != 0 && actual_global_parity == 0) {
-        // Double bit error detected: Parity matches but syndrome is non-zero
-        return -1;
-    }
-    else {
-        // syndrome == 0 && actual_global_parity != 0 (Bit 0 itself is corrupted)
-        *codeword ^= (uint64_t)1;
-        return 1;
-    }
+
+    // error in ecc?
+    if (population == 1) {
+        return 2;
+    } 
+
+    // not correctable
+    return -1;
 }
-
-
-#if 0
-// Extracts data from a 64-bit codeword back into 56 bits of data
-uint64_t secded_extract_data(uint64_t codeword)
-{
-    uint64_t data = 0;
-    int data_idx = 0;
-    
-    // Skip bit 0 (overall parity)
-    for (int i = 1; i < 64; i++) {
-        if ((i & (i - 1)) != 0) { // Not a power of 2
-            if ((codeword >> i) & 1ULL) {
-                data |= 1ULL << data_idx;
-            }
-            data_idx++;
-        }
-    }
-    return data;
-}
-
-// Encodes 56 bits of data into a 64-bit codeword
-uint64_t secded_encode(uint64_t data)
-{
-    uint64_t codeword = 0;
-    int data_idx = 0;
-
-    // Map 56 data bits into non-parity positions
-    for (int i = 1; i < 64; i++) {
-        if ((i & (i - 1)) != 0) { // Not a power of 2
-            if ((data >> data_idx) & 1) {
-                codeword |= 1ULL << i;
-            }
-            data_idx++;
-        }
-    }
-
-    // Compute Hamming parity bits
-    for (int p = 0; p < 6; p++) {
-        int parity_pos = 1 << p;
-        int parity_bit = 0;
-        for (int i = 1; i < 64; i++) {
-            if (i & parity_pos) {
-                parity_bit ^= (codeword >> i) & 1ULL;
-            }
-        }
-        if (parity_bit) {
-            codeword |= 1ULL << parity_pos;
-        }
-    }
-
-    // Compute global parity
-    int global_parity = 0;
-    for (int i = 1; i < 64; i++) {
-        global_parity ^= (codeword >> i) & 1ULL;
-    }
-    if (global_parity) {
-        codeword |= 1ULL;
-    }
-
-    return codeword;
-}
-
-// Decodes, checks, and fixes errors in a 64-bit SECDED codeword
-int secded_decode(uint64_t *codeword)
-{
-    int syndrome = 0;
-    int actual_global_parity = 0;
-
-    // Compute syndrome
-    for (int i = 1; i < 64; i++) {
-        if ((*codeword >> i) & 1ULL) {
-            syndrome ^= i;
-        }
-    }
-
-    // Compute the total parity
-    for (int i = 0; i < 64; i++) {
-        actual_global_parity ^= (*codeword >> i) & 1ULL;
-    }
-
-    if (syndrome == 0 && actual_global_parity == 0) {
-        // No errors detected
-        return 0; 
-    } else if (syndrome == 0 && actual_global_parity != 0) {
-        // Parity bit is corrupted
-        *codeword ^= 1ULL; 
-        return 1;
-    } else if (syndrome != 0 && actual_global_parity != 0) {
-        // Single bit error detected
-        *codeword ^= 1ULL << syndrome;
-        return 1;
-    } else {
-        // Double bit error detected
-        return -1; 
-    }
-}
-#endif

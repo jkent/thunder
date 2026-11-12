@@ -1,1 +1,2 @@
 option('use_freertos', type: 'boolean', value: false, description: 'Use FreeRTOS')
+option('use_hwecc', type: 'boolean', value: false, description: 'Use 4-bit HWECC')

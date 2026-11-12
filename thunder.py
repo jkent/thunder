@@ -18,7 +18,7 @@ from prompt_toolkit.formatted_text import AnyFormattedText
 from rich.style import Style
 from serial import Serial
 
-from thunder import Loader, Builder, Statusbar, Terminal, Thunder, hexdump, format_size, scan_size
+from thunder import Loader, Builder, Statusbar, Terminal, Thunder, ThunderError, hexdump, format_size, scan_size
 from thunder.loader import CommunicationError
 
 
@@ -359,13 +359,29 @@ class ThunderApp(Cmd):
         last_page = (address + length) // info.page_size
 
         def task():
+            last_bad = None
+
             with f, self._nand_lock:
                 with Statusbar(f'Dumping NAND to {args.file or 'console'}', length) as bar:
                     for page in range(first_page, last_page):
                         if self._nand_abort.is_set():
                             self._nand_abort.clear()
                             break
-                        chunk = self._thunder.nand_read_page(page, args.chip_num, args.raw)
+                        if args.raw:
+                            chunk = self._thunder.nand_read_page(page, args.chip_num, args.raw)
+                        else:
+                            block = page // (info.block_size // info.page_size)
+                            if block in info.bad_blocks:
+                                if last_bad != block:
+                                    self.add_alert(msg=stylize(f'Skipping bad block #{block}', Style(color=Color.YELLOW)))
+                                    last_bad = block
+                                    chunk = b'\xFF' * info.page_size
+                            else:
+                                try:
+                                    chunk = self._thunder.nand_read_page(page, args.chip_num, args.raw)
+                                except ThunderError:
+                                    chunk = b'\xFF' * info.page_size
+                                    self.add_alert(msg=stylize(f'Error reading page #{page}', Style(color=Color.RED)))
                         f.write(chunk)
                         bar.add(info.page_size)
                 if isinstance(f, io.BytesIO):
@@ -385,26 +401,40 @@ class ThunderApp(Cmd):
         with Statusbar('Fetching NAND info'):
            info = self._thunder.nand_info(args.chip_num)
 
-        block = args.block or 0
+        first_block = args.block or 0
         if args.block is not None:
             count = args.count or 1
         else:
-            count = args.count or (info.size // info.block_size - block)
+            count = args.count or (info.size // info.block_size - first_block)
 
-        if block + count > info.size // info.block_size:
+        if first_block + count > info.size // info.block_size:
             self.perror('Attempt erase beyond end of NAND')
             return
 
+        last_block = first_block + count
+
         if not args.confirm and count > 1:
-            self.perror(f'This will erase {count} blocks starting at block {block}.')
-            self.poutput(f'Please confirm first', style=Color.YELLOW)
+            self.perror(f'This will erase {count} blocks starting at block {first_block}.')
+            self.poutput(f'Please confirm', style=Color.YELLOW)
             return
 
-        with Statusbar('Erasing NAND', count):
-            for block in range(block, block + count):
-                if block in info.bad_blocks:
-                    self.pfeedback(f'Skipping bad block {block}')
-                self._thunder.nand_erase_block(block, args.chip_num)
+        def task():
+            with Statusbar('Erasing NAND', count) as bar, self._nand_lock:
+                for block in range(first_block, last_block):
+                    if self._nand_abort.is_set():
+                        self._nand_abort.clear()
+                        break
+
+                    if block in info.bad_blocks:
+                        self.add_alert(msg=stylize(f'Skipping bad block #{block}', Style(color=Color.YELLOW)))
+                        continue
+                    try:
+                        self._thunder.nand_erase_block(block, args.chip_num)
+                    except ThunderError:
+                        self.add_alert(msg=stylize(f'Error erasing block #{block}', Style(color=Color.RED)))
+                    bar.add(1)
+
+        threading.Thread(target=task, daemon=True).start()
 
     def nand_info(self, args: argparse.Namespace):
         if self._nand_lock.locked():
@@ -435,8 +465,11 @@ class ThunderApp(Cmd):
         length = os.fstat(f.fileno()).st_size
         chunk_size = info.raw_page_size if args.raw else info.page_size
 
+        if args.raw:
+            length = int(length * (info.page_size / info.raw_page_size))
+
         if address + length > info.size:
-            self.perror('Attempt to read beyond end of NAND')
+            self.perror('Attempt to write beyond end of NAND')
             return
         if address % info.page_size:
             self.perror('Address is not aligned to page size')
@@ -446,6 +479,8 @@ class ThunderApp(Cmd):
         last_page = (address + length + info.page_size - 1) // info.page_size
 
         def task():
+            last_bad = None
+
             with f, self._nand_lock:
                 with Statusbar(f'Loading NAND from {args.file}', length) as bar:
                     for page in range(first_page, last_page):
@@ -453,7 +488,16 @@ class ThunderApp(Cmd):
                             self._nand_abort.clear()
                             break
                         chunk = f.read(chunk_size).ljust(chunk_size, b'\xFF')
-                        self._thunder.nand_write_page(page, chunk, args.chip_num, args.raw)
+                        block = page // (info.block_size // info.page_size)
+                        if block in info.bad_blocks:
+                            if last_bad != block:
+                                self.add_alert(msg=stylize(f'Skipping bad block #{block}', Style(color=Color.YELLOW)))
+                                last_bad = block
+                        else:
+                            try:
+                                self._thunder.nand_write_page(page, chunk, args.chip_num, args.raw)
+                            except ThunderError:
+                                self.add_alert(msg=stylize(f'Error writing page #{page}', Style(color=Color.RED)))
                         bar.add(info.page_size)
 
         threading.Thread(target=task, daemon=True).start()

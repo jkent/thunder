@@ -26,6 +26,7 @@ sources = files(
 )
 
 use_freertos = get_option('use_freertos')
+use_hwecc = get_option('use_hwecc')
 
 compile_args = []
 dependencies = []
@@ -38,6 +39,12 @@ if use_freertos
     sources += files(
         'src'/'driver'/'uart_fifo.c',
     )
+endif
+if use_hwecc
+    compile_args += [
+        '-DUSE_HWECC=1',
+    ]
+    add_project_arguments('-DUSE_HWECC=1', language: 'c')
 endif
 dependencies += dependency('pollux')
 dependencies += dependency('utils')

@@ -92,7 +92,7 @@ class Thunder:
                     return b'', b''
                 raw_rsp = self._handle.bulkRead(USB_BULK_EP_IN, 512)
                 status, rsp_len, data_len = rsp_hdr.unpack_from(raw_rsp)
-                rsp = raw_rsp[rsp_hdr.size:]
+                rsp = raw_rsp[rsp_hdr.size:rsp_hdr.size + rsp_len]
                 if status != Status.OK:
                     self._handle.resetDevice()
                     raise ThunderError(status, rsp)
@@ -137,7 +137,7 @@ class Thunder:
         self.send_req(Req.EXEC, req)
 
     def power_off(self):
-        self.send_req(Req.POWER_OFF)
+        self.send_req(Req.POWER_OFF, no_rsp=True)
 
     def nand_info(self, chip_num=0):
         req = Struct('<B').pack(chip_num)

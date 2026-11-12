@@ -11,6 +11,11 @@
 #include "driver/uart.h"
 #include "driver/uart_fifo.h"
 #include "gadget/thunder.h"
+#if USE_HWECC
+#include "lib/bch.h"
+#else
+#include "lib/secded.h"
+#endif
 #include "udc/udc.h"
 
 #include "FreeRTOS.h"
@@ -44,6 +49,11 @@ void app_main(void *user)
     //uart0_fifo_register_stdio();
 
     spi_init();
+#if USE_HWECC
+    bch_init();
+#else
+    secded_init();
+#endif
     nand_init();
 
     register_menu_task();

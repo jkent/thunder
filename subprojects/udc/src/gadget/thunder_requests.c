@@ -357,13 +357,13 @@ static void req_nand_erase_block(const void *req_buf, size_t req_len, const void
     }
 
     if (req->block >= nand->total_blocks) {
-        thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "blocks is out of range");
+        thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "block is out of range");
         return;
     }
 
     bool success = false;
     if (nand_acquire(req->chip_num, pdMS_TO_TICKS(1000))) {
-        success = nand_erase_block(req->block * nand->pages_per_block);
+        success = nand_erase_block(req->block);
         nand_release();
     }
 

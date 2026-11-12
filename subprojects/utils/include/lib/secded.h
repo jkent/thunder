@@ -5,9 +5,10 @@
 
 #pragma once
 
-#include <stdint.h>
 
+#define SECDED_BLOCK_SIZE 256
+#define SECDED_CODE_SIZE  3
 
-uint64_t secded_extract_data(uint64_t codeword);
-uint64_t secded_encode(uint64_t data);
-int secded_decode(uint64_t *codeword);
+void secded_init(void);
+void secded_calculate(const void *data, void *ecc);
+int secded_correct(void *buf, const void *ecc_read, const void *ecc_calc);
