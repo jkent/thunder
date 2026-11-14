@@ -9,12 +9,14 @@
 
 #include "gfx/fb.h"
 #include "gfx/con.h"
-#include "gfx/font8x16.h"
+#include "gfx/font.h"
 #include "irq.h"
 #include "io.h"
 #include "mach/dpc.h"
 #include "macros.h"
 
+
+#define font font_8x16
 
 static void con_update(void *arg)
 {
@@ -27,13 +29,15 @@ static void con_update(void *arg)
     }
 
     for (int y = 0; y < con->fb->height; y++) {
-        int row = y / FONT_HEIGHT;
-        int cell_y = y % FONT_HEIGHT;
+        int row = y / font.height;
+        int cell_y = y % font.height;
         for (int x = 0; x < con->fb->width; x++) {
-            int col = x / FONT_WIDTH;
-            int cell_x = x % FONT_WIDTH;
+            int col = x / font.width;
+            int cell_x = x % font.width;
             uint16_t cell = con->mem[row * con->cols + col];
-            if (font[(cell & 0xFF) * FONT_HEIGHT + cell_y] & BIT(FONT_WIDTH - 1 - cell_x)) {
+            uint8_t c = cell & 0xFF;
+            uint8_t byte = font.data[(c - font.first) * font.height + cell_y];
+            if (c >= font.first && c <= font.last && byte & BIT(font.width - 1 - cell_x)) {
                 con->fb->mem[y * con->fb->width + x] = (cell >> 8) & 15;
             } else {
                 con->fb->mem[y * con->fb->width + x] = (cell >> 12) & 15;
@@ -47,8 +51,8 @@ con_t *con_init(fb_t *fb)
     static con_t con;
 
     con.fb = fb;
-    con.cols = fb->dp->width / FONT_WIDTH;
-    con.rows = fb->dp->height / FONT_HEIGHT;
+    con.cols = fb->dp->width / font.width;
+    con.rows = fb->dp->height / font.height;
     con.mem = calloc(con.rows * con.cols, 2);
     if (con.mem == NULL) {
         return NULL;

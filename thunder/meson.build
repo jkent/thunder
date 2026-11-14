@@ -27,7 +27,7 @@ dependencies += dependency('utils')
 linker_script = custom_target('linker_script',
     input : 'src/linker.ld.S',
     output : 'linker.ld',
-    command : [cc.cmd_array(), '-D__LINKER__', '-E', '-P', '-x', 'c', '@INPUT@', '-o', '@OUTPUT@']
+    command : [cc.cmd_array(), '-D__LINKER__', '-I../subprojects/utils/include', '-E', '-P', '-x', 'c', '@INPUT@', '-o', '@OUTPUT@']
 )
 
 elf = executable(meson.project_name()+'.elf',

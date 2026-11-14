@@ -4,7 +4,7 @@
 [constants]
 arch = ['-march=armv5te', '-mtune=arm926ej-s', '-marm', '-mfloat-abi=soft']
 specs = ['-specs=sync-none.specs']
-cflags = ['-Os', '-g3', '-DNDEBUG', '-nolibc', '-nostdlib', '-ffreestanding', '-fPIE']
+cflags = ['-Os', '-g3', '-DNDEBUG', '-DTHUNDER', '-nolibc', '-nostdlib', '-ffreestanding', '-fPIE']
 triplet = 'arm-none-eabi-'
 
 [binaries]

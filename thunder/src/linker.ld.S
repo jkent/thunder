@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-#include "entry.h"
+#include "lib/boot.h"
 
 ENTRY(_start)
 

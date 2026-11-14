@@ -3,11 +3,13 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include "lib/boot.h"
+
 ENTRY(_start)
 
 MEMORY
 {
-    ram (rwx) : ORIGIN = 0, LENGTH = 8M
+    ram (rwx) : ORIGIN = 0, LENGTH = WORKING_SIZE << 20
 }
 
 PHDRS {
