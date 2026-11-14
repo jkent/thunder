@@ -33,6 +33,7 @@ FUNC _early
     lsls    r6, #31
 
 1:  bl      _relocate
+    bl      icache_enable
     bl      _clear_bss
 
     ldr     r0, =boot_info

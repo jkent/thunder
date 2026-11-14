@@ -9,7 +9,7 @@ project('machine', 'c',
     ],
 )
 
-sources = files(
+sources = files([
     'src'/'driver'/'dma.c',
     'src'/'driver'/'dram.c',
     'src'/'driver'/'gpio.c',
@@ -23,7 +23,7 @@ sources = files(
     'src'/'lib'/'btn.c',
     'src'/'lib'/'mmc.c',
     'src'/'lib'/'stdio.c',
-)
+])
 
 use_freertos = get_option('use_freertos')
 use_hwecc = get_option('use_hwecc')
@@ -36,9 +36,9 @@ if use_freertos
     ]
     add_project_arguments('-DUSE_FREERTOS=1', language: 'c')
     dependencies += dependency('freertos')
-    sources += files(
+    sources += files([
         'src'/'driver'/'uart_fifo.c',
-    )
+    ])
 endif
 if use_hwecc
     compile_args += [
@@ -52,7 +52,7 @@ dependencies += dependency('picolibc')
 inc = include_directories('include')
 
 machine = static_library('machine',
-    sources,
+    sources : sources,
     include_directories : inc,
     dependencies : dependencies,
     install : false,

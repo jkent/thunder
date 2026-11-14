@@ -47,23 +47,22 @@ void gpio_set_function(uint8_t gpio, enum gpio_fn fn)
     if (gpio >= 96) {
         return;
     }
-    uintptr_t base = GPIOA_BASE + ((gpio >> 5) * 0x40);
-    uintptr_t altfn = gpio & BIT(4) ? GPIO_ALTFNH : GPIO_ALTFNL;;
+    uintptr_t base = GPIOA_BASE + (gpio >> 5) * 0x40;
+    uintptr_t altfn = gpio & BIT(4) ? GPIO_ALTFNH : GPIO_ALTFNL;
     uint8_t bit = gpio & 0x1F;
-    uint8_t crumb = gpio & 0xF;
+    uint8_t crumb = (gpio & 0xF) * 2;
 
     switch (fn) {
     case GPIO_FN_INPUT:
     case GPIO_FN_OUTPUT:
-        io_clrsetbits32(base + GPIO_OUTENB, fn == GPIO_FN_INPUT ? BIT(bit) : 0,
-                fn == GPIO_FN_OUTPUT ? BIT(bit) : 0);
-        io_clrsetbits32(base + altfn, GPIO_ALTFN_MASK << (crumb * 2), GPIO_ALTFN_GPIO << (crumb * 2));
+        io_clrsetbits32(base + altfn, GPIO_ALTFN_MASK << crumb, GPIO_ALTFN_GPIO << crumb);
+        io_clrsetbits32(base + GPIO_OUTENB, BIT(bit), fn == GPIO_FN_OUTPUT ? BIT(bit) : 0);
         break;
     case GPIO_FN_ALT1:
-        io_clrsetbits32(base + altfn, GPIO_ALTFN_MASK << (crumb * 2), GPIO_ALTFN_ALTFN1 << (crumb * 2));
+        io_clrsetbits32(base + altfn, GPIO_ALTFN_MASK << crumb, GPIO_ALTFN_ALTFN1 << crumb);
         break;
     case GPIO_FN_ALT2:
-        io_clrsetbits32(base + altfn, GPIO_ALTFN_MASK << (crumb * 2), GPIO_ALTFN_ALTFN2 << (crumb * 2));
+        io_clrsetbits32(base + altfn, GPIO_ALTFN_MASK << crumb, GPIO_ALTFN_ALTFN2 << crumb);
         break;
     }
 }
@@ -96,8 +95,10 @@ void gpio_set_level(uint8_t gpio, bool level)
     case GPIOA:
     case GPIOB:
     case GPIOC:
-        base = GPIOA_BASE + ((gpio >> 5) * 0x40);
+        base = GPIOA_BASE + (gpio >> 5) * 0x40;
+        io_clrsetbits32(base + GPIO_OUT, BIT(bit), level ? BIT(bit) : 0);
         break;
+
     case GPIOALIVE:
         io_write32(ALIVE_BASE + ALIVE_PWRGATE, ALIVE_PWRGATE_NPOWERGATING);
         if (level) {
@@ -108,12 +109,10 @@ void gpio_set_level(uint8_t gpio, bool level)
             io_write32(ALIVE_BASE + ALIVE_GPIORST, BIT(bit));
         }
         io_write32(ALIVE_BASE + ALIVE_PWRGATE, 0);
-        return;
-    default:
-        return;
-    }
 
-    io_clrsetbits32(base + GPIO_OUT, !level ? BIT(bit) : 0, level ? BIT(bit) : 0);
+    default:
+        break;
+    }
 }
 
 void gpio_register_irq(uint8_t gpio, gpio_irq_handler_t handler)

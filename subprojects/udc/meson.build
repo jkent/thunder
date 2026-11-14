@@ -18,9 +18,11 @@ dependencies += dependency('utils')
 inc = include_directories('include')
 
 udc = static_library('udc',
-    'src'/'gadget'/'thunder_gadget.c',
-    'src'/'gadget'/'thunder_requests.c',
-    'src'/'udc'/'udc.c',
+    sources : [
+        'src'/'gadget'/'thunder_gadget.c',
+        'src'/'gadget'/'thunder_requests.c',
+        'src'/'udc'/'udc.c',
+    ],
 
     include_directories : inc,
     dependencies : dependencies,

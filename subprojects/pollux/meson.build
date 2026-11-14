@@ -15,11 +15,13 @@ dependencies += dependency('utils')
 inc = include_directories('include')
 
 pollux = static_library('pollux',
-    'src'/'driver'/'clock.c',
-    'src'/'driver'/'systick.c',
-    'src'/'exception.c',
-    'src'/'irq.c',
-    'src'/'mmu.c',
+    sources : [
+        'src'/'driver'/'clock.c',
+        'src'/'driver'/'systick.c',
+        'src'/'exception.c',
+        'src'/'irq.c',
+        'src'/'mmu.c',
+    ],
 
     include_directories : inc,
     dependencies : dependencies,
@@ -27,10 +29,11 @@ pollux = static_library('pollux',
 )
 
 pollux_arm = static_library('pollux_arm',
-    'src'/'arm.c',
-    'src'/'cache.S',
-    'src'/'exception.S',
-
+    sources : [
+        'src'/'arm.c',
+        'src'/'cache.S',
+        'src'/'exception.S',
+    ],
     c_args : ['-marm'],
     include_directories : inc,
     dependencies : dependencies,

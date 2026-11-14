@@ -14,12 +14,13 @@ dependencies = []
 dependencies += dependency('picolibc')
 
 utils = static_library('utils',
-    'src'/'lib'/'atags.c',
-    'src'/'lib'/'bch.c',
-    'src'/'lib'/'crc32.c',
-    'src'/'lib'/'debug.c',
-    'src'/'lib'/'secded.c',
-
+    sources : [
+        'src'/'lib'/'atags.c',
+        'src'/'lib'/'bch.c',
+        'src'/'lib'/'crc32.c',
+        'src'/'lib'/'debug.c',
+        'src'/'lib'/'secded.c',
+    ],
     include_directories : inc,
     dependencies : dependencies,
     install : false,

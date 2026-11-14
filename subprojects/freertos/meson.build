@@ -21,14 +21,16 @@ dependencies += dependency('picolibc')
 dependencies += dependency('pollux')
 
 freertos = static_library('freertos',
-    'FreeRTOS-Kernel'/'croutine.c',
-    'FreeRTOS-Kernel'/'event_groups.c',
-    'FreeRTOS-Kernel'/'list.c',
-    'FreeRTOS-Kernel'/'queue.c',
-    'FreeRTOS-Kernel'/'stream_buffer.c',
-    'FreeRTOS-Kernel'/'tasks.c',
-    'FreeRTOS-Kernel'/'timers.c',
-    'FreeRTOS-Kernel'/'portable'/'MemMang'/'heap_3.c',
+    sources : [
+        'FreeRTOS-Kernel'/'croutine.c',
+        'FreeRTOS-Kernel'/'event_groups.c',
+        'FreeRTOS-Kernel'/'list.c',
+        'FreeRTOS-Kernel'/'queue.c',
+        'FreeRTOS-Kernel'/'stream_buffer.c',
+        'FreeRTOS-Kernel'/'tasks.c',
+        'FreeRTOS-Kernel'/'timers.c',
+        'FreeRTOS-Kernel'/'portable'/'MemMang'/'heap_3.c',
+    ],
 
     include_directories : inc,
     dependencies : dependencies,
@@ -36,9 +38,10 @@ freertos = static_library('freertos',
 )
 
 freertos_arm = static_library('freertos_arm',
-    'port.c',
-    'portASM.S',
-
+    sources : [
+        'port.c',
+        'portASM.S',
+    ],
     c_args : ['-marm'],
     include_directories : inc,
     dependencies : dependencies,

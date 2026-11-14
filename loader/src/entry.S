@@ -52,6 +52,7 @@ FUNC _start
     str     r3, [r0, #ALIVE_GPIORST]
     movs    r2, #ALIVE_GPIO_VDDPWRON
     str     r2, [r0, #ALIVE_GPIOSET]
+    str     r3, [r0, #ALIVE_GPIOSET]
     str     r3, [r0, #ALIVE_PWRGATE]
 
     /* detect NOR and jump into early.S */

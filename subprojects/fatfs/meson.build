@@ -18,10 +18,11 @@ dependencies += dependency('kernel_api')
 dependencies += dependency('picolibc')
 
 fatfs = static_library('ff',
-    'ff.c',
-    'ffsystem.c',
-    'ffunicode.c',
-
+    sources : [
+        'ff.c',
+        'ffsystem.c',
+        'ffunicode.c',
+    ],
     include_directories : inc,
     dependencies : dependencies,
     install : false,

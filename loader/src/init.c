@@ -27,7 +27,6 @@ void systick_handler(void *user)
 void init(void)
 {
     uart0_init();
-    icache_enable();
     mmu_init();
     exception_init();
     irq_init();

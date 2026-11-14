@@ -17,12 +17,13 @@ dependencies += dependency('picolibc')
 dependencies += dependency('utils')
 
 gfx = static_library('gfx',
-    'src'/'gfx'/'dp_didj.c',
-    'src'/'gfx'/'dp_nc600.c',
-    'src'/'gfx'/'fb.c',
-    'src'/'gfx'/'con.c',
-    'src'/'gfx'/'menu.c',
-
+    sources : [
+        'src'/'gfx'/'dp_didj.c',
+        'src'/'gfx'/'dp_nc600.c',
+        'src'/'gfx'/'fb.c',
+        'src'/'gfx'/'con.c',
+        'src'/'gfx'/'menu.c',
+    ],
     include_directories : inc,
     dependencies : dependencies,
     install : false,

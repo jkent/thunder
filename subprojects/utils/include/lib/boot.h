@@ -11,6 +11,7 @@
 
 #define WORKING_SIZE 8
 
+#define DIDJ_MACH_LF1000 0x4D3
 #define MACH_LF1000 0x7EC
 
 

@@ -43,10 +43,10 @@ void kernel_boot(void)
 #endif
     nand_init();
 
-    if (tfs_load(2, KERNEL0_ADDR, KERNEL0_SIZE,"uImage", (void *) loadaddr - 64)) {
+    if (tfs_load(0, KERNEL0_ADDR, KERNEL0_SIZE,"uImage", (void *) loadaddr - 64)) {
         goto boot;
     }
-    if (tfs_load(2, KERNEL1_ADDR, KERNEL1_SIZE,"uImage", (void *) loadaddr - 64)) {
+    if (tfs_load(0, KERNEL1_ADDR, KERNEL1_SIZE,"uImage", (void *) loadaddr - 64)) {
         goto boot;
     }
     return;
@@ -58,5 +58,5 @@ boot:
     disable_irqs();
     mmu_disable();
     icache_disable();
-    entrypoint(0, MACH_LF1000, atags);
+    entrypoint(0, DIDJ_MACH_LF1000, atags);
 }

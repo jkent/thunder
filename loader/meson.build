@@ -38,7 +38,6 @@ elf = executable(meson.project_name()+'.elf',
         'src'/'thunder_boot.c',
         'src'/'uart_boot.c',
     ],
-    c_args : ['-mthumb'],
     dependencies : dependencies,
     link_args : ['-T', linker_script.full_path(), '-Wl,-Map=' + meson.current_build_dir()/meson.project_name()+'.map'],
     link_depends : linker_script,
@@ -59,4 +58,3 @@ custom_target(meson.project_name()+'.lst',
     command : [objdump, '-d', '-S', '-C', '@INPUT@'],
     capture : true,
 )
-
