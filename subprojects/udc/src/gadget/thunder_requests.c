@@ -195,7 +195,7 @@ static void req_exec(const void *req_buf, size_t req_len, const void *data_buf, 
     }
 
     const void *atags = build_atags((const char *) req->cmdline, req->cmdline_len);
-    if (!atags) {
+    if (atags == NULL) {
         thunder_send_err(THUNDER_STATUS_ERROR_OOM, "out of memory");
         return;
     }
@@ -241,12 +241,17 @@ static void req_nand_info(const void *req_buf, size_t req_len, const void *data_
         return;
     }
 
-    if (req->chip_num > 1) {
-        thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "chip_num out of range");
+    int chip_num = nand_get_chip(req->chip_num);
+    if (chip_num < 0) {
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "invalid NAND chip number");
         return;
     }
 
-    nand_chip_t *nand = &nand_chip[req->chip_num];
+    nand_chip_t *nand = &nand_chip[chip_num];
+    if (nand == NULL) {
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "unknown NAND chip");
+        return;
+    }
 
     struct rsp {
         uint64_t chip_id;
@@ -270,6 +275,7 @@ static void req_nand_info(const void *req_buf, size_t req_len, const void *data_
         rsp.spare_size = nand->info->spare_size;
     }
 
+    nand_release();
     thunder_send_rsp(THUNDER_STATUS_OK, &rsp, sizeof(rsp), nand->bad_blocks,
             rsp.size / rsp.block_size / 8);
 }
@@ -282,11 +288,6 @@ static void req_nand_scan(const void *req_buf, size_t req_len, const void *data_
 
     if (req_len != sizeof(*req)) {
         thunder_send_err(THUNDER_STATUS_ERROR_MALFORMED, "malformed request");
-        return;
-    }
-
-    if (req->chip_num > 1) {
-        thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "chip_num out of range");
         return;
     }
 
@@ -311,14 +312,15 @@ static void req_nand_mark_block_good(const void *req_buf, size_t req_len, const 
         return;
     }
 
-    if (req->chip_num > 1) {
-        thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "chip_num out of range");
+    int chip_num = nand_get_chip(req->chip_num);
+    if (chip_num < 0) {
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "invalid NAND chip number");
         return;
     }
 
-    nand_chip_t *nand = &nand_chip[req->chip_num];
-    if (!nand->info) {
-        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "NAND not present");
+    nand_chip_t *nand = &nand_chip[chip_num];
+    if (nand == NULL || nand->info == NULL) {
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "unknown NAND chip");
         return;
     }
 
@@ -329,7 +331,6 @@ static void req_nand_mark_block_good(const void *req_buf, size_t req_len, const 
     }
 
     nand->bad_blocks[req->block_num / 8] &= ~BIT(req->block_num % 8);
-
     thunder_send_rsp(THUNDER_STATUS_OK, NULL, 0, NULL, 0);
 }
 
@@ -345,29 +346,28 @@ static void req_nand_erase_block(const void *req_buf, size_t req_len, const void
         return;
     }
 
-    if (req->chip_num > 1) {
-        thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "chip_num out of range");
+    nand_chip_t *nand = nand_acquire(req->chip_num, 0);
+    if (nand == NULL) {
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "unable to acquire NAND lock");
         return;
     }
 
-    nand_chip_t *nand = &nand_chip[req->chip_num];
-    if (!nand->info) {
-        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "NAND not present");
+    if (nand->info == NULL) {
+        nand_release();
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "no known NAND chip present");
         return;
     }
 
     if (req->block >= nand->total_blocks) {
+        nand_release();
         thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "block is out of range");
         return;
     }
 
-    bool success = false;
-    if (nand_acquire(req->chip_num, pdMS_TO_TICKS(1000))) {
-        success = nand_erase_block(req->block);
-        nand_release();
-    }
+    bool status = nand_erase_block(req->block);
+    nand_release();
 
-    if (success) {
+    if (status) {
         thunder_send_rsp(THUNDER_STATUS_OK, NULL, 0, NULL, 0);
     } else {
         thunder_send_err(THUNDER_STATUS_ERROR_NAND, "nand erase failed");
@@ -387,34 +387,35 @@ static void req_nand_read_page(const void *req_buf, size_t req_len, const void *
         return;
     }
 
-    if (req->chip_num > 1) {
-        thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "chip_num out of range");
+    nand_chip_t *nand = nand_acquire(req->chip_num, 0);
+    if (nand == NULL) {
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "unable to acquire NAND lock");
         return;
     }
 
-    nand_chip_t *nand = &nand_chip[req->chip_num];
-    if (!nand->info) {
-        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "NAND not present");
+    if (nand->info == NULL) {
+        nand_release();
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "no known NAND chip present");
         return;
     }
 
     if (req->page > nand->total_pages) {
+        nand_release();
         thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "page is out of range");
         return;
     }
 
-    size_t size = 0;
-    bool status = false;
-    if (nand_acquire(req->chip_num, pdMS_TO_TICKS(1000))) {
-        if (req->raw) {
-            size = nand->raw_page_size;
-            status = nand_read_page_raw(req->page, buffer);
-        } else {
-            size = nand->info->page_size;
-            status = nand_read_page(req->page, buffer);
-        }
-        nand_release();
+    size_t size;
+    bool status;
+    if (req->raw) {
+        size = nand->raw_page_size;
+        status = nand_read_page_raw(req->page, buffer);
+    } else {
+        size = nand->info->page_size;
+        status = nand_read_page(req->page, buffer);
     }
+    nand_release();
+
     if (status) {
         thunder_send_rsp(THUNDER_STATUS_OK, NULL, 0, buffer, size);
     } else {
@@ -435,23 +436,27 @@ static bool setup_nand_write_page(const void *req_buf, size_t req_len, void **da
         return true;
     }
 
-    if (req->chip_num > 1) {
-        thunder_send_err(THUNDER_STATUS_ERROR_PARAM, "chip_num out of range");
+    nand_chip_t *nand = nand_acquire(req->chip_num, 0);
+    if (nand == NULL) {
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "unable to acquire NAND lock");
         return true;
     }
 
-    nand_chip_t *nand = &nand_chip[req->chip_num];
-    if (!nand->info) {
-        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "NAND not present");
+    if (nand->info == NULL) {
+        nand_release();
+        thunder_send_err(THUNDER_STATUS_ERROR_NAND, "no known NAND chip present");
         return true;
     }
 
     if ((req->raw && data_len != nand->raw_page_size) || (!req->raw && data_len != nand->info->page_size)) {
+        nand_release();
         thunder_send_err(THUNDER_STATUS_ERROR_MALFORMED, "malformed request");
         return true;
     }
 
     *data = buffer;
+
+    /* nand_release happens in req_nand_write_page */
     return false;
 }
 
@@ -463,15 +468,13 @@ static void req_nand_write_page(const void *req_buf, size_t req_len, const void 
         bool raw;
     } __packed *req = req_buf;
 
-    bool status = false;
-    if (nand_acquire(req->chip_num, pdMS_TO_TICKS(1000))) {
-        if (req->raw) {
-            status = nand_write_page_raw(req->page, data_buf);
-        } else {
-            status = nand_write_page(req->page, data_buf);
-        }
-        nand_release();
+    bool status;
+    if (req->raw) {
+        status = nand_write_page_raw(req->page, data_buf);
+    } else {
+        status = nand_write_page(req->page, data_buf);
     }
+    nand_release();
     if (status) {
         thunder_send_rsp(THUNDER_STATUS_OK, NULL, 0, NULL, 0);
     } else {
@@ -486,6 +489,10 @@ typedef struct handler {
 
 static bool setup_null(const void *req_buf, size_t len, void **data, size_t data_len)
 {
+    (void) req_buf;
+    (void) len;
+    (void) data;
+
     if (data_len == 0) {
         return false;
     }

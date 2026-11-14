@@ -22,20 +22,35 @@ void *build_atags(const char *cmdline, size_t cmdline_len)
     atag_core->rootdev = 0;
     offset += size;
 
-    if (cmdline_len == 0) {
-        goto skip_cmdline;
-    }
-
-    /* cmdline atag */
-    size = sizeof(struct atag_cmdline) + cmdline_len + 4;
+    /* memory atag */
+    size = sizeof(struct atag_mem32);
     struct atag *new_head = realloc(head, offset + size);
     if (new_head == NULL) {
         free(head);
         return NULL;
     }
     head = new_head;
+    struct atag_mem32 *atag_mem32 = head + offset;
+    atag_mem32->hdr.size = size >> 2;
+    atag_mem32->hdr.tag = ATAG_MEM;
+    atag_mem32->start = 0x00000000;
+    atag_mem32->size = 16 << 20;
+    offset += size;
+
+    if (cmdline_len == 0) {
+        goto skip_cmdline;
+    }
+
+    /* cmdline atag */
+    size = sizeof(struct atag_cmdline) + cmdline_len + 4;
+    new_head = realloc(head, offset + size);
+    if (new_head == NULL) {
+        free(head);
+        return NULL;
+    }
+    head = new_head;
     struct atag_cmdline *atag_cmdline = head + offset;
-    atag_cmdline->hdr.size = size;
+    atag_cmdline->hdr.size = size >> 2;
     atag_cmdline->hdr.tag = ATAG_CMDLINE;
     memcpy(atag_cmdline->cmdline, cmdline, cmdline_len);
     atag_cmdline->cmdline[cmdline_len] = '\0';
@@ -51,7 +66,7 @@ skip_cmdline:
     }
     head = new_head;
     struct atag_none *atag_none = head + offset;
-    atag_none->hdr.size = size;
+    atag_none->hdr.size = size >> 2;
     atag_none->hdr.tag = ATAG_NONE;
 
     return head;

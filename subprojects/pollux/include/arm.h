@@ -190,7 +190,4 @@ static inline void dwb(void)
 
 #endif
 
-#define enable_irqs() cpsr_clear(CPSR_I | CPSR_F)
-#define disable_irqs() cpsr_set(CPSR_I | CPSR_F)
-
 #endif

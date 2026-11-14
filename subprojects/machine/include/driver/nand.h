@@ -41,14 +41,15 @@ struct nand_chip {
 
 extern nand_chip_t nand_chip[2];
 
-bool nand_scan(int chip_num);
 void nand_init(void);
+bool nand_block_is_bad(uint16_t block);
+int nand_get_chip(int chip_num);
+bool nand_scan(int chip_num);
+nand_chip_t *nand_acquire(int chip_num, uint32_t ticks);
+void nand_release(void);
 uint8_t nand_status(void);
 bool nand_erase_block(uint16_t block);
 bool nand_read_page_raw(uint32_t page, void *data);
 bool nand_write_page_raw(uint32_t page, const void *data);
 bool nand_read_page(uint32_t page, void *data);
 bool nand_write_page(uint32_t page, const void *data);
-
-nand_chip_t *nand_acquire(int chip_num, uint32_t ticks);
-void nand_release(void);

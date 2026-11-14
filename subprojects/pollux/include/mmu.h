@@ -6,3 +6,5 @@
 #pragma once
 
 void mmu_init(void);
+void mmu_enable(void);
+void mmu_disable(void);

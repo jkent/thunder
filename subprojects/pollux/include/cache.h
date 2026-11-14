@@ -20,6 +20,3 @@ void dcache_clean_inv_all(void);
 void dcache_inv_range(uintptr_t addr, size_t len);
 void dcache_clean_range(uintptr_t addr, size_t len);
 void dcache_clean_inv_range(uintptr_t addr, size_t len);
-
-void mmu_enable(void);
-void mmu_disable(void);

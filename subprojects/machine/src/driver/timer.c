@@ -26,6 +26,13 @@ void timer_init(void)
     io_setbits32(TIMER4_BASE + TIMER_CONTROL, TIMER_CONTROL_RUN);
 }
 
+void timer_deinit(void)
+{
+    io_write32(TIMER4_BASE + TIMER_CONTROL, 0);
+    io_write32(TIMER4_BASE + TIMER_CLKENB, 0);
+    io_write32(TIMER4_BASE + TIMER_CLKGEN, 0);
+}
+
 uint32_t timer_get_us(void)
 {
     io_setbits32(TIMER4_BASE + TIMER_CONTROL, TIMER_CONTROL_LDCNT);

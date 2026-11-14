@@ -15,11 +15,11 @@
         </option>
         <option name="profiles">
           <MesonProfile>
-            <option name="buildDir" value="buildDir.thunder" />
+            <option name="buildDir" value="buildDir.loader" />
             <option name="compilerInfoSelection" value="HOST" />
             <option name="setupOptions">
               <list>
-                <option value="--cross-file=thunder/toolchain.txt" />
+                <option value="--cross-file=loader/toolchain.txt" />
               </list>
             </option>
           </MesonProfile>

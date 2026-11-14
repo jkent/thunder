@@ -5,20 +5,23 @@
 
 #include "arm.h"
 #include "asm.S"
-#include "early.h"
+#include "lib/boot.h"
 #include "mach/gpio.h"
 #include "mach/uart.h"
 
 
     .syntax unified
+
+DATA boot_info section=.bss align=4
+    .word   0   /* memory_base */
+    .word   0   /* memory_size */
+    .word   0   /* working_base */
+    .word   0   /* working_size */
+    .byte   0   /* boot_mode */
+END_DATA boot_info
+
     .text
     .thumb
-
-DATA early_data section=.bss align=4
-    .word   0   /* dram base */
-    .word   0   /* dram size */
-    .byte   0   /* boot mode */
-END_DATA early_data
 
 FUNC _early
     movs    r4, r0
@@ -32,10 +35,18 @@ FUNC _early
 1:  bl      _relocate
     bl      _clear_bss
 
-    ldr     r0, =early_data
-    str     r6, [r0, #0]
-    str     r7, [r0, #4]
-    strb    r4, [r0, #8]
+    ldr     r0, =boot_info
+    str     r6, [r0, #0x00]
+    str     r7, [r0, #0x04]
+    strb    r4, [r0, #0x10]
+
+    movs    r2, #WORKING_SIZE
+    lsls    r2, #20
+    adds    r1, r6, r7
+    subs    r1, r2
+
+    str     r1, [r0, #0x08]
+    str     r2, [r0, #0x0C]
 
     bl      init
     movs    r0, #0
@@ -122,7 +133,7 @@ Clobbers:
 
     movs    r5, r6
     adds    r5, r7
-    movs    r0, #8
+    movs    r0, #WORKING_SIZE
     lsls    r0, #20         /* 8 MiB */
     subs    r5, r0
 

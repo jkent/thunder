@@ -5,7 +5,7 @@
 
 #include "arm.h"
 #include "asm.S"
-#include "early.h"
+#include "lib/boot.h"
 #include "mach/alive.h"
 #include "mach/dma.h"
 #include "mach/gpio.h"
@@ -13,8 +13,6 @@
 #include "mach/mcuy.h"
 #include "mach/uart.h"
 
-
-#define USE_UART_BOOT   0
 
     .syntax unified
     .text

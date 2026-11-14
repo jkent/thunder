@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <stdbool.h>
 
+#include "arm.h"
 #include "mach/irq.h"
 
 
@@ -37,3 +38,6 @@ static inline void _irq_critical_cleanup(const int *irqn)
     (void) _irq_disabled; \
     assert(_irq_disabled == irqn); \
 }
+
+#define enable_irqs() cpsr_clear(CPSR_I | CPSR_F)
+#define disable_irqs() cpsr_set(CPSR_I | CPSR_F)

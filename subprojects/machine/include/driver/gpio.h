@@ -32,8 +32,11 @@ typedef void (*gpio_irq_handler_t)(uint8_t gpio);
 
 void gpio_init(void);
 void gpio_set_function(uint8_t gpio, enum gpio_fn fn);
+uint32_t gpio_get_port(uint8_t port);
 bool gpio_get_level(uint8_t gpio);
 void gpio_set_level(uint8_t gpio, bool level);
 void gpio_register_irq(uint8_t gpio, gpio_irq_handler_t handler);
 void gpio_set_irq_mode(uint8_t gpio, enum gpio_irq_mode mode);
 enum gpio_irq_mode gpio_get_irq_mode(uint8_t gpio);
+uint32_t gpio_get_scratch(void);
+void gpio_set_scratch(uint32_t value);

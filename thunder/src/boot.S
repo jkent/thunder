@@ -9,6 +9,15 @@
 #include "mach/mcuy.h"
 
     .syntax unified
+
+DATA boot_info section=.bss align=4
+    .word   0   /* memory_base */
+    .word   0   /* memory_size */
+    .word   0   /* working_base */
+    .word   0   /* working_size */
+    .byte   0   /* boot_mode */
+END_DATA boot_info
+
     .text
     .arm
 
@@ -93,13 +102,6 @@
 2:
     .endm
 
-DATA boot_info section=.bss align=4
-    .word   0   /* memory base */
-    .word   0   /* memory size */
-    .word   0   /* thunder base */
-    .word   0   /* thunder size */
-END_DATA boot_info
-
     .macro detect_boot_info
 1:      adr     r0, 1b
         and     r0, #1<<31
@@ -119,10 +121,10 @@ END_DATA boot_info
         sub     r2, r3
 
         ldr     r12, =boot_info
-        str     r0, [r12, #0]
-        str     r1, [r12, #4]
-        str     r2, [r12, #8]
-        str     r3, [r12, #12]
+        str     r0, [r12, #0x00]
+        str     r1, [r12, #0x04]
+        str     r2, [r12, #0x08]
+        str     r3, [r12, #0x0C]
     .endm
 
     .macro setup_stacks

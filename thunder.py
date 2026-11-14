@@ -87,6 +87,8 @@ class ThunderApp(Cmd):
                             help='serial port device')
         parser.add_argument('-r', '--rebuild', action='store_true', default=False,
                             help='rebuild thunder before booting')
+        parser.add_argument('-a', '--attach', action='store_true', default=False,
+                            help='attach to an already running loader')
         parser.add_argument('-n', '--now', action='store_true', default=False,
                             help='don\'t wait for CTS high state')
         parser.add_argument('-s', '--slow', action='store_true', default=False,
@@ -108,7 +110,10 @@ class ThunderApp(Cmd):
         serial = Serial(port)
         loader = Loader(serial, not args.slow, not args.now)
         try:
-            loader.bootstrap()
+            if args.attach:
+                loader.attach()
+            else:
+                loader.bootstrap()
             if not args.slow:
                 loader.change_baudrate(1500000, True)
             builder = Builder('thunder')

@@ -10,6 +10,7 @@
 #include <stdlib.h>
 
 #include "driver/clock.h"
+#include "driver/gpio.h"
 #include "driver/uart.h"
 #include "io.h"
 #include "mach/uart.h"
@@ -64,6 +65,15 @@ static uint32_t find_best_baud_rate(const uint32_t baud_rate, uint32_t *best_pll
     }
 
     return best_baud_rate;
+}
+
+void uart0_init(void)
+{
+    gpio_set_function(GPIOA + 8, GPIO_FN_ALT1);
+    io_write32(UART0_BASE + UART_CLKGEN, UART_CLKGEN_CLKDIV(39) | UART_CLKGEN_CLKSRCSEL(1));
+    io_write16(UART0_BASE + UART_LCON, UART_LCON_SYNC_PENDCLR | UART_LCON_WORD_LEN_8);
+    io_write16(UART0_BASE + UART_UCON, UART_UCON_TRANSMODE_INTPOLL | UART_UCON_RECVMODE_INTPOLL);
+    io_write16(UART0_BASE + UART_BRD, 1);
 }
 
 uint32_t uart0_get_baud_rate(void)

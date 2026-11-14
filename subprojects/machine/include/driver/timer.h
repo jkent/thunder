@@ -10,6 +10,7 @@
 
 
 void timer_init(void);
+void timer_deinit(void);
 uint32_t timer_get_us(void);
 void udelay(uint32_t us);
 void mdelay(uint32_t ms);

@@ -60,6 +60,18 @@ static void wait_busy(void)
     }
 }
 
+static void nand_select_chip(int chip_num)
+{
+    chip_num = nand_get_chip(chip_num);
+    nand = chip_num < 0 ? NULL : &nand_chip[chip_num];
+    if (chip_num == 0) {
+        io_clrbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
+    }
+    if (chip_num == 1) {
+        io_setbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
+    }
+}
+
 static void nand_reset(void)
 {
     io_write8(NAND_BASE + NAND_CMD, 0xFF);
@@ -92,9 +104,9 @@ static void send_address(int row, int col)
 
 static void scan_bad_blocks(void)
 {
-    if (!nand->bad_blocks) {
+    if (nand->bad_blocks == NULL) {
         nand->bad_blocks = malloc(nand->total_blocks / 8);
-        if (!nand->bad_blocks) {
+        if (nand->bad_blocks == NULL) {
             return;
         }
     }
@@ -171,14 +183,6 @@ static bool detect_nand_chip(void)
     return true;
 }
 
-static bool is_block_bad(uint16_t block)
-{
-    if (block >= nand->total_blocks) {
-        return true;
-    }
-    return !!(nand->bad_blocks[block / 8] & BIT(block % 8));
-}
-
 #if USE_FREERTOS
 static void dma_complete(dma_channel_t *_dma)
 {
@@ -189,22 +193,6 @@ static void dma_complete(dma_channel_t *_dma)
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 #endif
-
-bool nand_scan(int chip_num)
-{
-    bool detected = false;
-
-    free(nand_chip[chip_num].bad_blocks);
-    memset(&nand_chip[chip_num], 0, sizeof(nand_chip[chip_num]));
-    nand_chip[chip_num].chip_num = chip_num;
-    if (nand_acquire(chip_num, 0xFFFFFFFF)) {
-        nand_reset();
-        nand->chip_id = nand_read_id();
-        detected = detect_nand_chip();
-        nand_release();
-    }
-    return detected;
-}
 
 void nand_init(void)
 {
@@ -231,29 +219,67 @@ void nand_init(void)
     }
 }
 
+bool nand_block_is_bad(uint16_t block)
+{
+    if (nand == NULL || nand->info == NULL || block >= nand->total_blocks) {
+        return true;
+    }
+    return !!(nand->bad_blocks[block / 8] & BIT(block % 8));
+}
+
+int nand_get_chip(int chip_num)
+{
+    if (chip_num < 0) {
+        return -1;
+    }
+    if (chip_num & 2) {
+        // TODO: fix for shadow = 0
+        chip_num = !(*(uint16_t *) 0xA8000000 >> 7 & 1) ^ (chip_num & 1);
+    }
+    return chip_num & 1;
+}
+
+bool nand_scan(int chip_num)
+{
+    bool detected = false;
+    if (nand != NULL) {
+        return detected;
+    }
+    chip_num = nand_get_chip(chip_num);
+    nand_select_chip(chip_num);
+    if (nand == NULL) {
+        return detected;
+    }
+    nand->chip_num = chip_num;
+    free(nand->bad_blocks);
+    memset(nand, 0, sizeof(*nand));
+    nand_reset();
+    nand->chip_id = nand_read_id();
+    detected = detect_nand_chip();
+    nand_release();
+    nand_select_chip(-1);
+    return detected;
+}
+
 nand_chip_t *nand_acquire(int chip_num, uint32_t ticks)
 {
-    if (chip_num < 0 || chip_num > 1) {
+    chip_num = nand_get_chip(chip_num);
+    if (chip_num < 0) {
+        nand_release();
         return NULL;
     }
-
 #if USE_FREERTOS
     if (!xSemaphoreTake(mut, ticks)) {
         return NULL;
     }
 #endif
-    if (chip_num == 0) {
-        io_clrbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
-    } else {
-        io_setbits32(MCUS_BASE + MCUS_NFCONTROL, MCUS_NFCONTROL_NFBANK);
-    }
-    nand = &nand_chip[chip_num];
+    nand_select_chip(chip_num);
     return nand;
 }
 
 void nand_release(void)
 {
-    nand = NULL;
+    nand_select_chip(-1);
 #if USE_FREERTOS
     xSemaphoreGive(mut);
 #endif
@@ -268,7 +294,7 @@ uint8_t nand_status(void)
 
 bool nand_erase_block(uint16_t block)
 {
-    if (is_block_bad(block)) {
+    if (nand_block_is_bad(block)) {
         return false;
     }
 
@@ -325,7 +351,7 @@ bool nand_write_page_raw(uint32_t page, const void *data)
     }
 
     int block = (int) (page / nand->pages_per_block);
-    if (is_block_bad(block)) {
+    if (nand_block_is_bad(block)) {
         return false;
     }
 
@@ -499,7 +525,7 @@ bool nand_write_page(uint32_t page, const void *data)
     uint8_t ecc_calc[ECC_SIZE * 2];
 #endif
 
-    if (is_block_bad(block)) {
+    if (nand_block_is_bad(block)) {
         return false;
     }
 

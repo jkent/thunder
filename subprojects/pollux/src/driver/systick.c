@@ -25,6 +25,13 @@ void systick_init(int hz)
     io_setbits32(SYSTICK_BASE + TIMER_CONTROL, TIMER_CONTROL_RUN);
 }
 
+void systick_deinit(void)
+{
+    io_write32(SYSTICK_BASE + TIMER_CONTROL, 0);
+    io_write32(SYSTICK_BASE + TIMER_CLKENB, 0);
+    io_write32(SYSTICK_BASE + TIMER_CLKGEN, 0);
+}
+
 void systick_register_irq(void)
 {
     irq_register(IRQN_SYSTICK, systick_handler, NULL);
