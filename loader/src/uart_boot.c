@@ -5,6 +5,8 @@
 
 #include <stdbool.h>
 
+#include "gfx/dp.h"
+#include "gfx/fb.h"
 #include "io.h"
 #include "irq.h"
 #include "lib/boot.h"
@@ -14,11 +16,15 @@
 #include "mmu.h"
 
 #include "early.h"
+#include "uart_boot_screen.h"
 
 
 void uart_boot(void)
 {
     uint32_t address = boot_info.memory_base;
+
+    fb_t *fb = fb_init(&dp_didj);
+    fb_load_screen(fb, uart_boot_screen, sizeof(uart_boot_screen));
 
     while (true) {
         uint8_t c = early_getc();

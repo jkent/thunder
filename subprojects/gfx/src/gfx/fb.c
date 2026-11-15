@@ -5,6 +5,7 @@
 
 #include <malloc.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -159,4 +160,36 @@ fb_t *fb_init(const dp_t *dp)
     }
 
     return &fb;
+}
+
+void fb_load_screen(fb_t *fb, const uint8_t *data, size_t len)
+{
+    size_t bytes = fb->width * fb->height / 4;
+    uint8_t *bitmap = malloc(bytes);
+    int i = 0, j = 0;
+
+    while (i < len) {
+        uint8_t op = data[i++];
+        if (op & 0x80) {
+            op &= 0x7F;
+            do {
+                bitmap[j++] = data[i];
+            } while (op--);
+            i++;
+        } else {
+            do {
+                bitmap[j++] = data[i++];
+            } while (op--);
+        }
+    }
+
+    for (i = 0, j = 0; i < bytes; i++) {
+        const uint8_t colors[] = {COLOR_BLACK, COLOR_DKGREY, COLOR_LTGREY, COLOR_WHITE};
+        fb->mem[j++] = colors[(bitmap[i] >> 6) & 3];
+        fb->mem[j++] = colors[(bitmap[i] >> 4) & 3];
+        fb->mem[j++] = colors[(bitmap[i] >> 2) & 3];
+        fb->mem[j++] = colors[(bitmap[i] >> 0) & 3];
+    }
+
+    free(bitmap);
 }

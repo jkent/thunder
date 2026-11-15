@@ -4,7 +4,6 @@
 
 
 typedef struct font font_t;
-
 struct font {
     uint8_t width;
     uint8_t height;

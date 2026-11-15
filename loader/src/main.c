@@ -10,7 +10,6 @@
 
 #include "driver/gpio.h"
 #include "io.h"
-#include "gfx/fb.h"
 #include "lib/boot.h"
 #include "mach/udc.h"
 

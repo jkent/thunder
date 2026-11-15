@@ -23,7 +23,7 @@ class PowerLossError(RuntimeError):
 class Loader:
     def __init__(self, serial, fast=True, wait_power=True):
         self.serial = serial
-        self.serial.timeout = 0.25
+        self.serial.timeout = 1
         self._fast = fast
         self._wait_power = wait_power
 
@@ -50,17 +50,20 @@ class Loader:
                     if response == b'':
                         text = stylize('Trying tiny bootstrap... ', Style(color=Color.YELLOW))
                         print(text, file=stderr, end='', flush=True)
-                        self._write(f.read(511), True)
-                        self._write(f.read(1), True)
+                        self._write(f.read(512), True)
                         response = self.serial.read()
                         if response == b'U':
+                            f.seek(512)
                             text = stylize('OK', Style(color=Color.GREEN))
                             print(text, file=stderr)
-                            f.seek(512)
+                            if self._wait_power:
+                                text = stylize('You may release the power switch.', Style(color=Color.BRIGHT_YELLOW))
+                                print(text, file=stderr)
                             self.change_baudrate(1500000 if self._fast else 115200)
                             self.memory_load(f, text='Loading rest of bootstrap...')
+                            self._check_ok()
                         elif response == b'':
-                            text = stylize('Timeout', Style(color=Color.RED))
+                            text = stylize('Timeout', Style(color=Color.YELLOW))
                             print(text, file=stderr)
                             remaining = 15871
                             with Progress(remaining, text='Trying standard bootstrap...') as bar:
@@ -70,6 +73,9 @@ class Loader:
                                     remaining -= sector
                                     bar.add(sector)
                             self._check_ok(False)
+                            if self._wait_power:
+                                text = stylize('You may release the power switch.', Style(color=Color.BRIGHT_YELLOW))
+                                print(text, file=stderr)
                 self.exec()
             except CommunicationError:
                 raise

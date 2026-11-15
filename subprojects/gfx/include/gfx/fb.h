@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <stddef.h>
+
 #include "gfx/dp.h"
 
 
@@ -35,3 +37,4 @@ struct fb {
 };
 
 extern fb_t *fb_init(const dp_t *dp);
+void fb_load_screen(fb_t *fb, const uint8_t *data, size_t len);

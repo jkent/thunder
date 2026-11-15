@@ -28,19 +28,25 @@ static void con_update(void *arg)
         con->update_hook(con->user);
     }
 
-    for (int y = 0; y < con->fb->height; y++) {
-        int row = y / font.height;
-        int cell_y = y % font.height;
-        for (int x = 0; x < con->fb->width; x++) {
-            int col = x / font.width;
-            int cell_x = x % font.width;
+    for (int row = 0; row < con->rows; row++) {
+        int y = row * font.height;
+        for (int col = 0; col < con->cols; col++) {
+            int x = col * font.width;
             uint16_t cell = con->mem[row * con->cols + col];
             uint8_t c = cell & 0xFF;
-            uint8_t byte = font.data[(c - font.first) * font.height + cell_y];
-            if (c >= font.first && c <= font.last && byte & BIT(font.width - 1 - cell_x)) {
-                con->fb->mem[y * con->fb->width + x] = (cell >> 8) & 15;
-            } else {
-                con->fb->mem[y * con->fb->width + x] = (cell >> 12) & 15;
+            uint8_t fg = (cell >> 8) & 0xF;
+            uint8_t bg = (cell >> 12) & 0xF;
+            const uint8_t *glyph = &font.data[(c - font.first) * font.height];
+            for (int cell_y = 0; cell_y < font.height; cell_y++) {
+                const uint8_t *glyph_row = glyph + cell_y;
+                for (int cell_x = 0; cell_x < font.width; cell_x++) {
+                    uint8_t *pixel = &con->fb->mem[(y + cell_y) * con->fb->width + x + cell_x];
+                    if (c >= font.first && c <= font.last && *glyph_row & BIT(font.width - 1 - cell_x)) {
+                        *pixel = fg;
+                    } else {
+                        *pixel = bg;
+                    }
+                }
             }
         }
     }
