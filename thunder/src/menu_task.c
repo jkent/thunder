@@ -141,7 +141,7 @@ static void menu_task_fn(void *arg)
 {
     (void) arg;
 
-    fb_t *fb = fb_init(&dp_didj);
+    fb_t *fb = fb_init(&dp_primary);
     con_t *con = con_init(fb);
     menu_data_t *menu_data = menu_init(con, &menu_root);
 

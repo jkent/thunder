@@ -4,7 +4,8 @@
 
 set -e
 
-project="$1"
+platform="$1"
+project="$2"
 
 toolchain="$project/toolchain.txt"
 if [ ! -f "$toolchain" ]; then
@@ -12,10 +13,9 @@ if [ ! -f "$toolchain" ]; then
     exit 1
 fi
 
-builddir="buildDir.$project"
+builddir="buildDir.$platform.$project"
 if [ ! -d "$builddir" ]; then
-    meson setup --cross-file="$toolchain" "$builddir"
+    meson setup -Dplatform="$platform" --cross-file="$toolchain" "$builddir"
 fi
 
 ninja -C "$builddir"
-

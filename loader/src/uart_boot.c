@@ -23,8 +23,10 @@ void uart_boot(void)
 {
     uint32_t address = boot_info.memory_base;
 
-    fb_t *fb = fb_init(&dp_didj);
+#if PLATFORM_DIDJ
+    fb_t *fb = fb_init(&dp_primary);
     fb_load_screen(fb, uart_boot_screen, sizeof(uart_boot_screen));
+#endif
 
     while (true) {
         uint8_t c = early_getc();

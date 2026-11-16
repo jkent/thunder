@@ -12,6 +12,14 @@ subproject('picolibc', default_options: [
     'thread-local-storage=false',
 ])
 
+machine_options = []
+if get_option('platform') == 'nc600'
+    machine_options += [
+        'use_hwecc=true',
+    ]
+endif
+subproject('machine', default_options : machine_options)
+
 dependencies = []
 dependencies += dependency('gfx')
 dependencies += dependency('machine')

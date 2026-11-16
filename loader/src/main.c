@@ -14,12 +14,13 @@
 #include "mach/udc.h"
 
 
-#define DOWN_BUTTON (GPIOC + 3)
-#define HOME_BUTTON (GPIOC + 10)
-
 void kernel_boot(void);
 void thunder_boot(void);
 void uart_boot(void);
+
+#if PLATFORM_DIDJ
+#define DOWN_BUTTON (GPIOC + 3)
+#define HOME_BUTTON (GPIOC + 10)
 
 int main(char *argv[], int argc)
 {
@@ -39,3 +40,20 @@ int main(char *argv[], int argc)
     kernel_boot();
     return EXIT_FAILURE;
 }
+#endif
+
+#if PLATFORM_NC600
+int main(char *argv[], int argc)
+{
+    // diable UDC PHY
+    io_setbits16(UDC_BASE + UDC_PCR, UDC_PCR_PCE);
+
+    if (boot_info.boot_mode == BOOT_MODE_UART) {
+        uart_boot();
+        return EXIT_FAILURE;
+    }
+
+    thunder_boot();
+    return EXIT_FAILURE;
+}
+#endif

@@ -94,7 +94,6 @@ class Thunder:
                 status, rsp_len, data_len = rsp_hdr.unpack_from(raw_rsp)
                 rsp = raw_rsp[rsp_hdr.size:rsp_hdr.size + rsp_len]
                 if status != Status.OK:
-                    self._handle.resetDevice()
                     raise ThunderError(status, rsp)
                 rsp_data = b'' if data_len == 0 else self._handle.bulkRead(USB_BULK_EP_IN, (data_len + 1) & ~1)
                 rsp_data = rsp_data[:data_len]

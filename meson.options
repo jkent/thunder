@@ -1,0 +1,1 @@
+option('platform', type : 'combo', choices : ['didj', 'nc600'], value : 'didj')

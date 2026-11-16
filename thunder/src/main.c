@@ -56,6 +56,8 @@ void app_main(void *user)
 #endif
     nand_init();
 
+#if !PLATFORM_NC600
     register_menu_task();
+#endif
     register_udc_task();
 }

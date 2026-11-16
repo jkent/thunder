@@ -21,14 +21,15 @@ class PowerLossError(RuntimeError):
     pass
 
 class Loader:
-    def __init__(self, serial, fast=True, wait_power=True):
+    def __init__(self, serial, platform='didj', fast=True, wait_power=True):
         self.serial = serial
+        self.platform = platform
         self.serial.timeout = 1
         self._fast = fast
         self._wait_power = wait_power
 
     def bootstrap(self):
-        builder = Builder('loader')
+        builder = Builder('loader', self.platform)
         builder.build()
 
         while True:

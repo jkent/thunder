@@ -101,7 +101,7 @@ static void init(fb_t *fb)
     reg_write(REG_GAMMA8, 0x62);
 }
 
-const dp_t dp_didj = {
+const dp_t dp_primary = {
     .init = init,
     .backlight = backlight,
     .clkgen0 = DPC_CLKGEN0_CLKDIV0(23) | DPC_CLKGEN0_CLKSRCSEL_PLL1,

@@ -27,5 +27,5 @@ struct dp {
     uint8_t bpp;
 };
 
-extern const dp_t dp_didj;
-extern const dp_t dp_nc600;
+extern const dp_t dp_primary;
+extern const dp_t dp_secondary;

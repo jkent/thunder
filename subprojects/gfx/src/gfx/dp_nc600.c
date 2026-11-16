@@ -9,7 +9,7 @@
 #include "mach/dpc.h"
 
 
-const dp_t dp_nc600 = {
+const dp_t dp_primary = {
     .width = 1280,
     .height = 720,
     .clkgen0 = DPC_CLKGEN0_CLKDIV0(4) | DPC_CLKGEN0_CLKSRCSEL_PLL0,

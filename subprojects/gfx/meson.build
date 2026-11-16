@@ -16,10 +16,11 @@ dependencies += dependency('pollux')
 dependencies += dependency('picolibc')
 dependencies += dependency('utils')
 
+dp_type = get_option('platform')
+
 gfx = static_library('gfx',
     sources : [
-        'src'/'gfx'/'dp_didj.c',
-        'src'/'gfx'/'dp_nc600.c',
+        'src'/'gfx'/'dp_' + dp_type + '.c',
         'src'/'gfx'/'fb.c',
         'src'/'gfx'/'font8x16.c',
         'src'/'gfx'/'con.c',

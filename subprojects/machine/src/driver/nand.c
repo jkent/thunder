@@ -18,15 +18,17 @@
 #include "irq.h"
 #include "mach/mcus.h"
 #include "math.h"
+#include "lib/bch.h"
 
 #if USE_HWECC
 #include "lib/bch.h"
-#define ECC_SIZE BCH_CODE_SIZE + 1
+#define ECC_SIZE (BCH_CODE_SIZE + 1)
 #else
 #include "lib/secded.h"
 #define ECC_SIZE SECDED_CODE_SIZE
 #endif
 
+#undef USE_FREERTOS
 
 nand_chip_t nand_chip[2];
 static nand_chip_t *nand;
@@ -135,7 +137,7 @@ static void scan_bad_blocks(void)
 
 static bool detect_nand_chip(void)
 {
-    if ((nand->chip_id & ULL(0xFFFFFFFF)) == ULL(0x3F5A7CEC)) {
+    if ((nand->chip_id & ULL(0xFFFFFFFF)) == ULL(0x3F5A76EC)) {
         /* NC600 NAND */
         static const nand_info_t info = {
             .size               = 64 * SZ_1M,
@@ -313,11 +315,7 @@ bool nand_read_page_raw(uint32_t page, void *data)
         return false;
     }
 
-    if (nand->info->col_cycles == 1) {
-        io_write8(NAND_BASE + NAND_CMD, 0x50);
-    } else {
-        io_write8(NAND_BASE + NAND_CMD, 0x00);
-    }
+    io_write8(NAND_BASE + NAND_CMD, 0x00);
     send_address((int) page, 0);
     if (nand->info->col_cycles > 1) {
         io_write8(NAND_BASE + NAND_CMD, 0x30);
@@ -336,8 +334,8 @@ bool nand_read_page_raw(uint32_t page, void *data)
     }
     dcache_inv_range((uintptr_t) data, nand->raw_page_size);
 #else
-    for (int i = 0; i < nand->raw_page_size; i += 4) {
-        *(uint32_t *) (data + i) = io_read32(NAND_BASE + NAND_DATA);
+    for (int i = 0; i < nand->raw_page_size; i++) {
+        *(uint8_t *) (data + i) = io_read8(NAND_BASE + NAND_DATA);
     }
 #endif
 
@@ -374,8 +372,8 @@ bool nand_write_page_raw(uint32_t page, const void *data)
         return false;
     }
 #else
-    for (int i = 0; i < nand->raw_page_size; i += 4) {
-        io_write32(NAND_BASE + NAND_DATA, *(uint32_t *) (data + i));
+    for (int i = 0; i < nand->raw_page_size; i++) {
+        io_write8(NAND_BASE + NAND_DATA, *(uint8_t *) (data + i));
     }
 #endif
 
@@ -393,7 +391,7 @@ bool nand_read_page(uint32_t page, void *data)
     uint32_t status;
     uint64_t ecc;
 #else
-    uint8_t ecc_read[ECC_SIZE * 2],  ecc_calc[ECC_SIZE * 2];
+    uint8_t ecc_read[ECC_SIZE * 2], ecc_calc[ECC_SIZE * 2];
 #endif
 
     if (nand->info->col_cycles > 1) {
@@ -418,7 +416,7 @@ bool nand_read_page(uint32_t page, void *data)
         if (nand->info->col_cycles == 1) {
             /* load and seek to ECC if small block */
             io_write8(NAND_BASE + NAND_CMD, 0x50);
-            send_address((int) page, ecc_pos);
+            send_address((int) page, ecc_pos - 1);
             wait_busy();
 
 #if USE_HWECC
@@ -474,8 +472,8 @@ bool nand_read_page(uint32_t page, void *data)
         dcache_inv_range((uintptr_t) data + sector * NAND_SECTOR_SIZE, NAND_SECTOR_SIZE);
 #else
         /* read sector data using CPU */
-        for (int i = 0; i < NAND_SECTOR_SIZE; i += 4) {
-            *(uint32_t *) (data + sector * NAND_SECTOR_SIZE + i) = io_read32(NAND_BASE + NAND_DATA);
+        for (int i = 0; i < NAND_SECTOR_SIZE; i++) {
+            *(uint8_t *) (data + sector * NAND_SECTOR_SIZE + i) = io_read8(NAND_BASE + NAND_DATA);
         }
 #endif
 
@@ -564,8 +562,8 @@ bool nand_write_page(uint32_t page, const void *data)
         }
 #else
         /* write data using CPU */
-        for (int i = 0; i < NAND_SECTOR_SIZE; i += 4) {
-            io_write32(NAND_BASE + NAND_DATA, *(uint32_t *) (data + sector * NAND_SECTOR_SIZE + i));
+        for (int i = 0; i < NAND_SECTOR_SIZE; i++) {
+            io_write8(NAND_BASE + NAND_DATA, *(uint8_t *) (data + sector * NAND_SECTOR_SIZE + i));
         }
 #endif
 
@@ -578,14 +576,12 @@ bool nand_write_page(uint32_t page, const void *data)
             }
         }
         uint64_t ecc = io_read64(MCUS_BASE + MCUS_NFECCL);
-#else
-        secded_calculate(data + sector * NAND_SECTOR_SIZE, ecc_calc);
-        secded_calculate(data + sector * NAND_SECTOR_SIZE + SECDED_BLOCK_SIZE, ecc_calc + ECC_SIZE);
 #endif
+
         if (nand->info->col_cycles == 1) {
             /* increment pointer to ecc_pos */
-            for (int col = 0; col < ecc_pos; col += 4) {
-                io_write32(NAND_BASE + NAND_DATA, 0xFFFFFFFF);
+            for (int col = 0; col < ecc_pos - 1; col++) {
+                io_write8(NAND_BASE + NAND_DATA, 0xFF);
             }
         } else {
             /* set pointer to ecc_pos */
@@ -597,6 +593,8 @@ bool nand_write_page(uint32_t page, const void *data)
         /* write out ECC */
         io_write64(NAND_BASE + NAND_DATA, ecc ^ BCH_NAND_XOR_VAL);
 #else
+        secded_calculate(data + sector * NAND_SECTOR_SIZE, ecc_calc);
+        secded_calculate(data + sector * NAND_SECTOR_SIZE + SECDED_BLOCK_SIZE, ecc_calc + ECC_SIZE);
         for (int i = 0; i < sizeof(ecc_calc); i++) {
             io_write8(NAND_BASE + NAND_DATA, ecc_calc[i]);
         }

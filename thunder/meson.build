@@ -10,9 +10,15 @@ subproject('picolibc', default_options: [
     'picocrt=false',
 ])
 
-subproject('machine', default_options: [
+machine_options = [
     'use_freertos=true',
-])
+]
+if get_option('platform') == 'nc600'
+    machine_options += [
+        'use_hwecc=true',
+    ]
+endif
+subproject('machine', default_options : machine_options)
 
 inc = include_directories('include')
 dependencies = []

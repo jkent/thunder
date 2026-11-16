@@ -4,5 +4,6 @@ build/
 venv/
 *.bin
 *.pyc
+settings.txt
 thunder.history
 zImage

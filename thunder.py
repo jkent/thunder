@@ -11,8 +11,9 @@ import threading
 from io import BytesIO
 from pathlib import Path
 from time import sleep, time
+from types import SimpleNamespace
 
-from cmd2 import with_argparser, Cmd, Color, stylize, Cmd2ArgumentParser
+from cmd2 import with_argparser, Cmd, Color, stylize, Cmd2ArgumentParser, Settable
 from prompt_toolkit.application import get_app
 from prompt_toolkit.formatted_text import AnyFormattedText
 from rich.style import Style
@@ -41,8 +42,19 @@ class ThunderApp(Cmd):
         del Cmd.do_alias
         del Cmd.do_edit
         del Cmd.do_run_pyscript
+        Cmd.run_script = Cmd.do_run_script
         del Cmd.do_run_script
         del Cmd.do_macro
+
+        self.remove_settable('allow_style')
+        self.remove_settable('echo')
+        self.remove_settable('editor')
+        self.remove_settable('max_column_completion_results')
+        self.remove_settable('max_completion_table_items')
+        self.remove_settable('scripts_add_to_history')
+        self.remove_settable('timing')
+        self.remove_settable('traceback_show_locals')
+        self.remove_settable('traceback_width')
 
         self.intro = (
             stylize("                                   \n"
@@ -64,6 +76,18 @@ class ThunderApp(Cmd):
 
         self._nand_lock = threading.Lock()
         self._nand_abort = threading.Event()
+
+        self.settings = SimpleNamespace({'platform': 'didj'})
+        self.add_settable(Settable('platform', str, 'Current platform to use', self.settings, choices=['didj', 'nc600'], onchange_cb=lambda *_: self.save_settings()))
+
+        if os.path.exists('settings.txt'):
+            self.run_script('settings.txt')
+
+    def save_settings(self):
+        with open('settings.txt', 'w') as f:
+           for key, value in sorted(vars(self.settings).items()):
+                value = str(vars(self.settings)[key])
+                f.write(f'set {key} {str(value)}\n')
 
     def get_bottom_toolbar(self) -> AnyFormattedText:
         if self._toolbar is None or self._toolbar.is_done() or time() > self._toolbar_last_switch + 2:
@@ -108,7 +132,7 @@ class ThunderApp(Cmd):
 
         port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
         serial = Serial(port)
-        loader = Loader(serial, not args.slow, not args.now)
+        loader = Loader(serial, self.settings.platform, not args.slow, not args.now)
         try:
             if args.attach:
                 loader.attach()
@@ -116,7 +140,7 @@ class ThunderApp(Cmd):
                 loader.bootstrap()
             if not args.slow:
                 loader.change_baudrate(1500000, True)
-            builder = Builder('thunder')
+            builder = Builder('thunder', self.settings.platform)
             builder.build(args.rebuild)
             with builder.binary.open('rb') as f:
                 loader.memory_load(f, 0, text='Loading Thunder...')
@@ -540,7 +564,7 @@ class ThunderApp(Cmd):
     @with_argparser(reload_parser)
     def do_reload(self, args: argparse.Namespace):
         """Builds and relaunches Thunder and Thunder CLI."""
-        builder = Builder('thunder')
+        builder = Builder('thunder', self.settings.platform)
 
         if not builder.binary.exists or not args.no_build:
             self.pfeedback('Building Thunder', style=Color.YELLOW)
@@ -588,6 +612,7 @@ class ThunderApp(Cmd):
         port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
         baudrate = args.baudrate or 115200
         serial = Serial(port, baudrate)
+        serial.rts = False
         Terminal(serial).run()
         serial.close()
 

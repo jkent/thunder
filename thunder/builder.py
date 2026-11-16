@@ -13,20 +13,22 @@ class BuildError(RuntimeError):
 ROOT_DIR = Path(path.dirname(__file__), '..').resolve()
 
 class Builder:
-    def __init__(self, project, printer=print):
+    def __init__(self, project, platform='didj', printer=print):
+        self.project = project
+        self.platform = platform
         self.printer = printer
-        self.builddir = Path(ROOT_DIR, f'buildDir.{project}').resolve()
+        self.builddir = Path(ROOT_DIR, f'buildDir.{platform}.{project}').resolve()
         self.toolchain = Path(ROOT_DIR, project, 'toolchain.txt').resolve()
-        self.binary = Path(ROOT_DIR, f'buildDir.{project}', project, f'{project}.bin').resolve()
+        self.binary = Path(self.builddir, project, f'{project}.bin').resolve()
 
     def _meson(self, rebuild=False):
         if rebuild and self.builddir.exists():
             shutil.rmtree(self.builddir)
 
         if self.builddir.exists():
-            command = ['meson', 'setup', f'--cross-file={self.toolchain}', '--reconfigure', self.builddir]
+            command = ['meson', 'setup', f'-Dplatform={self.platform}', f'--cross-file={self.toolchain}', '--reconfigure', self.builddir]
         else:
-            command = ['meson', 'setup', f'--cross-file={self.toolchain}', self.builddir]
+            command = ['meson', 'setup', f'-Dplatform={self.platform}', f'--cross-file={self.toolchain}', self.builddir]
 
         process = subprocess.Popen(
             command, cwd=ROOT_DIR,
