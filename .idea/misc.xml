@@ -15,11 +15,11 @@
         </option>
         <option name="profiles">
           <MesonProfile>
-            <option name="buildDir" value="buildDir.nc600.loader" />
+            <option name="buildDir" value="buildDir.nc600.thunder" />
             <option name="compilerInfoSelection" value="HOST" />
             <option name="setupOptions">
               <list>
-                <option value="--cross-file=loader/toolchain.txt" />
+                <option value="--cross-file=thunder/toolchain.txt" />
                 <option value="-Dplatform=nc600" />
               </list>
             </option>

@@ -34,6 +34,12 @@ void _init(void)
     mmu_init();
     timer_init();
 
+#if PLATFORM_NC600
+    uint32_t baudrate = uart0_get_baud_rate();
+    clock_init();
+    uart0_set_baud_rate(baudrate);
+#endif
+
     exception_init();
     irq_init();
     dma_init();

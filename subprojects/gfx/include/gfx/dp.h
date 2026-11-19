@@ -16,6 +16,7 @@ struct dp {
     void (*backlight)(bool enable);
     uint32_t clkgen0;
     uint32_t clkgen1;
+    uint32_t ctrl0;
     uint16_t width;
     uint16_t height;
     uint16_t hbp;

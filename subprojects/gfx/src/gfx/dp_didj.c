@@ -104,8 +104,9 @@ static void init(fb_t *fb)
 const dp_t dp_primary = {
     .init = init,
     .backlight = backlight,
-    .clkgen0 = DPC_CLKGEN0_CLKDIV0(23) | DPC_CLKGEN0_CLKSRCSEL_PLL1,
-    .clkgen1 = DPC_CLKGEN1_CLKDIV1(0) | DPC_CLKGEN1_CLKSRCSEL_CLKGEN0,
+    .clkgen0 = DPC_CLKGEN0_CLKDIV0(23) | DPC_CLKGEN0_CLKSRCSEL_PLL1 | DPC_CLKGEN0_OUTCLKINV0,
+    .clkgen1 = DPC_CLKGEN1_CLKDIV1(0) | DPC_CLKGEN1_CLKSRCSEL_CLKGEN0 | DPC_CLKGEN1_OUTCLKINV1,
+    .ctrl0 = DPC_CTRL0_RGBMODE | DPC_CTRL0_INTPEND,
     .width = 320,
     .height = 240,
     .hbp = 36,

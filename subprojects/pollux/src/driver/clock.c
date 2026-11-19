@@ -15,13 +15,13 @@
 
 void clock_init(void)
 {
-    // Set PLL0 to 533.25 MHz
-    io_clrsetbits32(CLKPWR_BASE + CLKPWR_PLL0, 0x00FFFFFF, CLKPWR_PLL(9, 355, 1));
+    // Set PLL0 to 5268.75 MHz
+    io_clrsetbits32(CLKPWR_BASE + CLKPWR_PLL0, 0x00FFFFFF, CLKPWR_PLL(12, 470, 1));
 
-    // Set PLL1 to 144.00 MHz
-    io_clrsetbits32(CLKPWR_BASE + CLKPWR_PLL1, 0x00FFFFFF, CLKPWR_PLL(3, 64, 2));
+    // Set PLL1 to 148.50 MHz
+    io_clrsetbits32(CLKPWR_BASE + CLKPWR_PLL1, 0x00FFFFFF, CLKPWR_PLL(13, 143, 1));
 
-    // 533 MHz CPU, 133 MHz AHB, 66 MHz APB
+    // ~533 MHz CPU, ~133 MHz AHB, ~66 MHz APB
     io_clrsetbits32(CLKPWR_BASE + CLKPWR_CLKMODE, 0x43F003FF, 0x003000C0);
 
     // ITCM must be enabled to apply changes

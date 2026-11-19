@@ -142,6 +142,8 @@ static void menu_task_fn(void *arg)
     (void) arg;
 
     fb_t *fb = fb_init(&dp_primary);
+
+#if !PLATFORM_NC600
     con_t *con = con_init(fb);
     menu_data_t *menu_data = menu_init(con, &menu_root);
 
@@ -173,6 +175,7 @@ static void menu_task_fn(void *arg)
         }
         power_task(100);
     }
+#endif
 }
 
 void register_menu_task(void)
