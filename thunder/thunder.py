@@ -13,6 +13,8 @@ USB_BULK_EP_IN  = 0x82
 
 class Req(IntEnum):
     LOOPBACK                = 0
+    REG_READ                = auto()
+    REG_WRITE               = auto()
     MEM_INFO                = auto()
     MEM_READ                = auto()
     MEM_WRITE               = auto()
@@ -107,6 +109,15 @@ class Thunder:
     def loopback(self, data: bytearray | bytes):
         rsp, rsp_data = self.send_req(Req.LOOPBACK, req_data=data)
         return rsp_data
+
+    def reg_read(self, width, address):
+        req = Struct('<IB').pack(address, width)
+        rsp, _ = self.send_req(Req.REG_READ, req)
+        return Struct('<Q').unpack(rsp)[0]
+
+    def reg_write(self, width, address, value):
+        req = Struct('<IB3xQ').pack(address, width, value)
+        self.send_req(Req.REG_WRITE, req)
 
     def mem_info(self):
         rsp, rsp_data = self.send_req(Req.MEM_INFO)

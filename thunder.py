@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from cmd2 import with_argparser, Cmd, Color, stylize, Cmd2ArgumentParser, Settable
 from prompt_toolkit.application import get_app
 from prompt_toolkit.formatted_text import AnyFormattedText
+from prompt_toolkit.shortcuts import confirm
 from rich.style import Style
 from serial import Serial
 
@@ -185,6 +186,91 @@ class ThunderApp(Cmd):
                 serial.baudrate = args.baudrate
             Terminal(serial).run()
         serial.close()
+
+    def do_gpioscan(self, args):
+        """Simple tool to identify device GPIOs"""
+        saved_gpioa_out = self._thunder.reg_read(32, 0xC000A000)
+        saved_gpioa_outenb = self._thunder.reg_read(32, 0xC000A004)
+        saved_gpiob_out = self._thunder.reg_read(32, 0xC000A040)
+        saved_gpiob_outenb = self._thunder.reg_read(32, 0xC000A044)
+        saved_gpioc_out = self._thunder.reg_read(32, 0xC000A080)
+        saved_gpioc_outenb = self._thunder.reg_read(32, 0xC000A084)
+
+        self._thunder.reg_write(32, 0xC000A000, 0x00000000)
+        self._thunder.reg_write(32, 0xC000A004, 0xffffffff)
+        self._thunder.reg_write(32, 0xC000A040, 0x00000000)
+        self._thunder.reg_write(32, 0xC000A044, 0xffffffff)
+        self._thunder.reg_write(32, 0xC000A080, 0x00000000)
+        self._thunder.reg_write(32, 0xC000A084, 0xffffffff)
+
+        stop = threading.Event()
+        update = threading.Event()
+
+        high = 127
+        low = 0
+
+        def task():
+            def genmask(high, low):
+                width = high - low + 1
+                return ((1 << width) - 1) << low
+
+            value = 0
+            update.set()
+            while not stop.is_set():
+                if update.is_set():
+                    value = genmask(high, low)
+                    update.clear()
+                self._thunder.reg_write(32, 0xC000A000, value & 0xFFFFFFFF)
+                self._thunder.reg_write(32, 0xC000A040, (value >> 32) & 0xFFFFFFFF)
+                self._thunder.reg_write(32, 0xC000A080, (value >> 64) & 0xFFFFFFFF)
+                self._thunder.reg_write(32, 0xC0019000, 1)
+                self._thunder.reg_write(32, 0xC0019008, (value >> 96) & 0xFFFFFFFF)
+                self._thunder.reg_write(32, 0xC0019008, 0)
+                self._thunder.reg_write(32, 0xC0019000, 0)
+                sleep(0.1)
+                self._thunder.reg_write(32, 0xC000A000, 0)
+                self._thunder.reg_write(32, 0xC000A040, 0)
+                self._thunder.reg_write(32, 0xC000A080, 0)
+                self._thunder.reg_write(32, 0xC0019000, 1)
+                self._thunder.reg_write(32, 0xC0019004, 0xFFFFFFFF)
+                self._thunder.reg_write(32, 0xC0019004, 0)
+                self._thunder.reg_write(32, 0xC0019000, 0)
+                sleep(0.1)
+
+        thread = threading.Thread(target=task, daemon=True)
+        thread.start()
+
+        try:
+            input('Find a GPIO that is toggling and then press enter.')
+
+            while low != high:
+                half = (high - low) // 2 + 1
+                low += half
+                update.set()
+                if not confirm('Is the GPIO toggling?'):
+                    low -= half
+                    high -= half
+
+            if low < 32:
+                print(f'Pin is GPIOA{low}')
+            elif low < 64:
+                print(f'Pin is GPIOB{low - 32}')
+            elif low < 96:
+                print(f'Pin is GPIOC{low - 64}')
+
+        finally:
+            stop.set()
+            thread.join()
+            self._thunder.reg_write(32, 0xC000A000, saved_gpioa_out)
+            self._thunder.reg_write(32, 0xC000A004, saved_gpioa_outenb)
+            self._thunder.reg_write(32, 0xC000A040, saved_gpiob_out)
+            self._thunder.reg_write(32, 0xC000A044, saved_gpiob_outenb)
+            self._thunder.reg_write(32, 0xC000A080, saved_gpioc_out)
+            self._thunder.reg_write(32, 0xC000A084, saved_gpioc_outenb)
+            self._thunder.reg_write(32, 0xC0019000, 1)
+            self._thunder.reg_write(32, 0xC0019004, 0)
+            self._thunder.reg_write(32, 0xC0019008, 0)
+            self._thunder.reg_write(32, 0xC0019000, 0)
 
     @staticmethod
     def mem_parser() -> Cmd2ArgumentParser:

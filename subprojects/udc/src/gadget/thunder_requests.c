@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "cache.h"
+#include "io.h"
 #include "driver/power.h"
 #include "driver/nand.h"
 #include "gadget/thunder.h"
@@ -27,6 +28,8 @@
 
 enum {
     REQ_LOOPBACK,
+    REQ_REG_READ,
+    REQ_REG_WRITE,
     REQ_MEM_INFO,
     REQ_MEM_READ,
     REQ_MEM_WRITE,
@@ -53,6 +56,105 @@ static bool setup_loopback(const void *req_buf, size_t req_len, void **data, siz
 
     *data = buffer;
     return false;
+}
+
+static void req_reg_read(const void *req_buf, size_t req_len, const void *data_buf, size_t data_len)
+{
+    const struct req {
+        uint32_t addr;
+        uint8_t bits;
+    } __packed *req = req_buf;
+
+    if (req_len < sizeof(*req)) {
+        thunder_send_err(THUNDER_STATUS_ERROR_MALFORMED, "malformed request");
+        return;
+    }
+
+    if (req->addr < 0xC0000000 || req->addr >= 0xE0000000) {
+        thunder_send_err(THUNDER_STATUS_ERROR_ILLMEM, "illegal memory access");
+        return;
+    }
+
+    struct rsp {
+        union {
+            uint8_t rsp8;
+            uint16_t rsp16;
+            uint32_t rsp32;
+            uint64_t rsp64;
+        };
+    } __packed rsp = {0};
+
+    switch (req->bits) {
+    case 8:
+        rsp.rsp8 = io_read8(req->addr);
+        break;
+
+    case 16:
+        rsp.rsp16 = io_read16(req->addr);
+        break;
+
+    case 32:
+        rsp.rsp32 = io_read32(req->addr);
+        break;
+
+    case 64:
+        rsp.rsp64 = io_read64(req->addr);
+        break;
+
+    default:
+        thunder_send_err(THUNDER_STATUS_ERROR_MALFORMED, "malformed request");
+        return;
+    }
+
+    thunder_send_rsp(THUNDER_STATUS_OK, &rsp, sizeof(rsp), NULL, 0);
+}
+
+static void req_reg_write(const void *req_buf, size_t req_len, const void *data_buf, size_t data_len)
+{
+    const struct req {
+        uint32_t addr;
+        uint8_t bits;
+        uint8_t res[3];
+        union {
+            uint8_t req8;
+            uint16_t req16;
+            uint32_t req32;
+            uint64_t req64;
+        };
+    } __packed *req = req_buf;
+
+    if (req->addr < 0xC0000000 || req->addr >= 0xE0000000) {
+        thunder_send_err(THUNDER_STATUS_ERROR_ILLMEM, "illegal memory access");
+        return;
+    }
+
+    if (req->bits != 8 && req->bits != 16 && req->bits != 32 && req->bits != 64) {
+        return;
+    }
+
+    switch (req->bits) {
+    case 8:
+        io_write8(req->addr, req->req8);
+        break;
+
+    case 16:
+        io_write16(req->addr, req->req16);
+        break;
+
+    case 32:
+        io_write32(req->addr, req->req32);
+        break;
+
+    case 64:
+        io_write64(req->addr, req->req64);
+        break;
+
+    default:
+        thunder_send_err(THUNDER_STATUS_ERROR_MALFORMED, "malformed request");
+        return;
+    }
+
+    thunder_send_rsp(THUNDER_STATUS_OK, NULL, 0, NULL, 0);
 }
 
 static void req_loopback(const void *req_buf, size_t req_len, const void *data_buf, size_t data_len)
@@ -503,19 +605,21 @@ static bool setup_null(const void *req_buf, size_t len, void **data, size_t data
 
 typedef void (*req_handler_t)(const void *req_buf, size_t req_len, const void *data, size_t data_len);
 static handler_t handlers[] = {
-    [REQ_LOOPBACK]              = {setup_loopback,        req_loopback            },
-    [REQ_MEM_INFO]              = {setup_null,            req_mem_info            },
-    [REQ_MEM_READ]              = {setup_null,            req_mem_read            },
-    [REQ_MEM_WRITE]             = {setup_mem_write,       req_mem_write           },
-    [REQ_MEM_FILL]              = {setup_null,            req_mem_fill            },
-    [REQ_EXEC]                  = {setup_null,            req_exec                },
-    [REQ_POWER_OFF]             = {setup_null,            req_power_off           },
-    [REQ_NAND_INFO]             = {setup_null,            req_nand_info           },
-    [REQ_NAND_SCAN]             = {setup_null,            req_nand_scan           },
-    [REQ_NAND_MARK_BLOCK_GOOD]  = {setup_null,            req_nand_mark_block_good},
-    [REQ_NAND_ERASE_BLOCK]      = {setup_null,            req_nand_erase_block    },
-    [REQ_NAND_READ_PAGE]        = {setup_null,            req_nand_read_page      },
-    [REQ_NAND_WRITE_PAGE]       = {setup_nand_write_page, req_nand_write_page     },
+    [REQ_LOOPBACK]              = {setup_loopback,          req_loopback                },
+    [REQ_REG_READ]              = {setup_null,              req_reg_read                },
+    [REQ_REG_WRITE]             = {setup_null,              req_reg_write               },
+    [REQ_MEM_INFO]              = {setup_null,              req_mem_info                },
+    [REQ_MEM_READ]              = {setup_null,              req_mem_read                },
+    [REQ_MEM_WRITE]             = {setup_mem_write,         req_mem_write               },
+    [REQ_MEM_FILL]              = {setup_null,              req_mem_fill                },
+    [REQ_EXEC]                  = {setup_null,              req_exec                    },
+    [REQ_POWER_OFF]             = {setup_null,              req_power_off               },
+    [REQ_NAND_INFO]             = {setup_null,              req_nand_info               },
+    [REQ_NAND_SCAN]             = {setup_null,              req_nand_scan               },
+    [REQ_NAND_MARK_BLOCK_GOOD]  = {setup_null,              req_nand_mark_block_good    },
+    [REQ_NAND_ERASE_BLOCK]      = {setup_null,              req_nand_erase_block        },
+    [REQ_NAND_READ_PAGE]        = {setup_null,              req_nand_read_page          },
+    [REQ_NAND_WRITE_PAGE]       = {setup_nand_write_page,   req_nand_write_page         },
 };
 
 bool thunder_req_setup(uint16_t index, const void *req_buf, size_t req_len, void **data, size_t data_len)
