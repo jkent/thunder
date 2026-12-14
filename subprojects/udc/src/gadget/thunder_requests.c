@@ -70,11 +70,6 @@ static void req_reg_read(const void *req_buf, size_t req_len, const void *data_b
         return;
     }
 
-    if (req->addr < 0xC0000000 || req->addr >= 0xE0000000) {
-        thunder_send_err(THUNDER_STATUS_ERROR_ILLMEM, "illegal memory access");
-        return;
-    }
-
     struct rsp {
         union {
             uint8_t rsp8;
@@ -122,11 +117,6 @@ static void req_reg_write(const void *req_buf, size_t req_len, const void *data_
             uint64_t req64;
         };
     } __packed *req = req_buf;
-
-    if (req->addr < 0xC0000000 || req->addr >= 0xE0000000) {
-        thunder_send_err(THUNDER_STATUS_ERROR_ILLMEM, "illegal memory access");
-        return;
-    }
 
     if (req->bits != 8 && req->bits != 16 && req->bits != 32 && req->bits != 64) {
         return;

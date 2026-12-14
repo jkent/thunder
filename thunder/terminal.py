@@ -8,7 +8,8 @@ class Terminal:
         serial.baudrate = baudrate
         self._term = Miniterm(
             serial,
-            filters=['direct']
+            eol='lf',
+            filters=['default']
         )
         self._term.set_rx_encoding('utf-8')
         self._term.set_tx_encoding('utf-8')

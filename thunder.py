@@ -178,14 +178,15 @@ class ThunderApp(Cmd):
         address = args.address or 0
         cmdline = args.cmdline or None
 
-        port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
-        serial = Serial(port, 115200)
+        if args.terminal:
+            port = args.port or ('COM1:' if os.name == 'nt' else '/dev/ttyUSB0')
+            serial = Serial(port, 115200)
         self._thunder.exec(address, cmdline)
         if args.terminal:
             if args.baudrate is not None:
                 serial.baudrate = args.baudrate
             Terminal(serial).run()
-        serial.close()
+            serial.close()
 
     def do_gpioscan(self, args):
         """Simple tool to identify device GPIOs"""
@@ -271,6 +272,59 @@ class ThunderApp(Cmd):
             self._thunder.reg_write(32, 0xC0019004, 0)
             self._thunder.reg_write(32, 0xC0019008, 0)
             self._thunder.reg_write(32, 0xC0019000, 0)
+
+    def do_busscan(self, args):
+        stop = threading.Event()
+        update = threading.Event()
+
+        base = 0x80000000
+        limit = 0xA8000000
+
+        high = 25
+        low = 0
+
+        def task():
+            def genmask(high, low):
+                width = high - low + 1
+                return ((1 << width) - 1) << low
+
+            value = 0
+            update.set()
+            while not stop.is_set():
+                if update.is_set():
+                    value = base + genmask(high, low)
+                    update.clear()
+                self._thunder.reg_write(32, value, 0xFFFFFFFF)
+                sleep(0.1)
+                self._thunder.reg_write(32, value & 0xFC000000, 0)
+                sleep(0.1)
+
+        thread = threading.Thread(target=task, daemon=True)
+        thread.start()
+
+        try:
+            while base < limit:
+                if confirm('Is the chip select toggling?'):
+                    break
+                base += 0x4000000
+                update.set()
+            if base == limit:
+                print('Bus not found')
+                return
+            print(f'Base is {base:08X}')
+
+            while low != high:
+                half = (high - low) // 2 + 1
+                low += half
+                update.set()
+                if not confirm('Is the address pin toggling?'):
+                    low -= half
+                    high -= half
+            print(f'The address pin is A{low}')
+
+        finally:
+            stop.set()
+            thread.join()
 
     @staticmethod
     def mem_parser() -> Cmd2ArgumentParser:
