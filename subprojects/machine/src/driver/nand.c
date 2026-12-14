@@ -119,15 +119,15 @@ static void scan_bad_blocks(void)
             int row = page + block * nand->pages_per_block;
             if (nand->info->col_cycles == 1) {
                 io_write8(NAND_BASE + NAND_CMD, 0x50);
-                send_address(row, 0);
+                send_address(row, 5);
             } else {
                 io_write8(NAND_BASE + NAND_CMD, 0x00);
                 send_address(row, nand->info->page_size);
                 io_write8(NAND_BASE + NAND_CMD, 0x30);
             }
             wait_busy();
-            uint16_t word = io_read16(NAND_BASE + NAND_DATA);
-            if (word != 0xFFFF) {
+            uint8_t byte = io_read8(NAND_BASE + NAND_DATA);
+            if (byte != 0xFF) {
                 nand->bad_blocks[block / 8] |= BIT(block % 8);
                 break;
             }
